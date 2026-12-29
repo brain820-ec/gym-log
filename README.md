@@ -33,6 +33,7 @@ Any other static HTTPS host works too: upload the contents of `docs`.
 - **Settings > Units** sets kg or lb, km and m or mi and yd, and minutes and seconds or seconds only.
 - The sheet always uses kg, seconds and metres, as the headings say. Changing units in the app only converts what you see and type, including your history.
 - **Settings > Appearance** switches between automatic (follows the phone, the default), light and dark.
+- **History** marks each workout as **In Google Sheet** (solid square) or **On this phone only** (hollow square), and has a **Sync now** button, which also brings in edits made in the sheet.
 - Once connected, **History** has a button that opens your Google Sheet.
 - The **Progress** tab has charts and personal records. Pick the exercise in the yellow cell and it shows only the measures that exercise tracks.
 - You can edit the Sets, Exercises and Routines tabs directly. Changes reach the phone at the next sync. Leave the grey columns alone, and put your own calculations in a separate tab.

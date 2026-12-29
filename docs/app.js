@@ -137,7 +137,7 @@ async function sync(manual) {
   const c = parseCode(S.conn);
   if (!c || syncing) return;
   if (!navigator.onLine) { if (manual) toast('You are offline. It will sync when you reconnect.'); return; }
-  syncing = true; syncError = ''; if (tab === 'settings') render();
+  syncing = true; syncError = ''; if (tab === 'settings' || (tab === 'history' && !S.edit)) render();
   const sent = { conn: S.conn, rev: S.routinesRev, deleted: [...S.deleted], ex: clone(S.newExercises), w: clone(S.workouts.filter(w => w.dirty)) };
   try {
     let j;
@@ -216,6 +216,15 @@ const draftItem = i => ({ ...i, kind: kindOf(i.name), unit: metricUnit(i.name, k
 const defaultTarget = kind => ({ reps: '', time: '', distance: '', ...{ r: { reps: 10 }, t: { time: 30 }, d: {} }[targetOf(kind)] });
 const choice = (title, key, options) => `<fieldset><legend>${title}</legend><div class="seg">${options.map(([v, n]) =>
   `<button data-a="choose" data-k="${key}" data-v="${v}" aria-pressed="${S[key] === v}">${n}</button>`).join('')}</div></fieldset>`;
+/** Solid mark: safely in the sheet. Hollow mark: only on this phone. */
+const syncMark = synced => `<span class="sync ${synced ? 'in' : ''}">${synced ? 'In Google Sheet' : 'On this phone only'}</span>`;
+function syncStatus() {
+  const n = pending(), w = S.workouts.filter(x => x.dirty).length;
+  const count = !S.conn && !S.workouts.length ? 'Workouts will be saved on this phone only.' : w ? `${w} workout${w > 1 ? 's' : ''} on this phone only.` : n ? `${n} other change${n > 1 ? 's' : ''} on this phone only.` : 'Everything is in your Google Sheet.';
+  const why = !S.conn ? 'No Google Sheet connected.' : syncing ? 'Syncing now…' : syncError ? 'The last sync failed. See Settings.' : n && !navigator.onLine ? 'You are offline. It will sync when you reconnect.'
+    : S.lastSync ? `Last synced ${new Date(S.lastSync).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : 'Not synced yet.';
+  return `<div class="status ${S.conn && !n ? 'in' : ''}"><p><b>${count}</b><br><span class="mute">${esc(why)}</span></p>${!S.conn ? '<button data-a="tab" data-t="settings">Connect</button>' : `<button data-a="sync" ${syncing ? 'disabled' : ''}>Sync now</button>`}</div>`;
+}
 const views = {
   workout() {
     if (S.active) return editor(S.active, false);
@@ -227,13 +236,13 @@ const views = {
   history() {
     if (S.edit) return editor(S.edit, true);
     const list = newest();
-    return `<h1>History</h1>${S.sheetUrl ? `<a class="link" href="${esc(S.sheetUrl)}" target="_blank" rel="noopener">Open Google Sheet</a>` : ''}${list.length ? '' : '<div class="empty"><img src="gorilla-face.svg" alt=""><h2>Nothing logged yet</h2><p class="mute">Finished workouts appear here.</p></div>'}
-      ${list.map(w => `<button class="tap" data-a="open" data-id="${esc(w.id)}"><b>${esc(w.name)}</b><span class="mute">${niceDay(w.date)}${w.dirty && S.conn ? ' · waiting to sync' : ''}</span>
-        ${w.exercises.map(x => `<br>${esc(x.name)} <span class="mute">${esc(setsText(x.sets, x.kind, x.name))}</span>`).join('')}</button>`).join('')}`;
+    return `<h1>History</h1>${syncStatus()}${S.sheetUrl ? `<a class="link" href="${esc(S.sheetUrl)}" target="_blank" rel="noopener">Open Google Sheet</a>` : ''}${list.length ? '' : '<div class="empty"><img src="gorilla-face.svg" alt=""><h2>Nothing logged yet</h2><p class="mute">Finished workouts appear here.</p></div>'}
+      ${list.map(w => `<button class="tap" data-a="open" data-id="${esc(w.id)}"><b>${esc(w.name)}</b><span class="mute">${niceDay(w.date)}</span>${syncMark(!w.dirty)}
+        ${w.exercises.map((x, k) => `${k ? '<br>' : ''}${esc(x.name)} <span class="mute">${esc(setsText(x.sets, x.kind, x.name))}</span>`).join('')}</button>`).join('')}`;
   },
   routines() {
     const r = routineEdit && routineEdit.r;
-    if (!r) return `<h1>Routines</h1>${S.routines.map((x, i) => `<button class="tap" data-a="r-edit" data-i="${i}"><b>${esc(x.name)}</b><span class="mute">${esc(x.items.map(y => `${y.name}: ${targetText(y)}`).join(', '))}</span></button>`).join('')}
+    if (!r) return `<h1>Routines</h1>${S.routinesRev ? syncStatus() : ''}${S.routines.map((x, i) => `<button class="tap" data-a="r-edit" data-i="${i}"><b>${esc(x.name)}</b><span class="mute">${esc(x.items.map(y => `${y.name}: ${targetText(y)}`).join(', '))}</span></button>`).join('')}
       <button class="pri wide" data-a="r-new">New routine</button>`;
     return `<h1>Edit routine</h1><label>Name<input data-f="r-name" value="${esc(r.name)}"></label>
       <div class="card">${r.items.map((x, i) => `<div class="item"><div class="row"><b class="grow">${esc(x.name)}</b><button class="txt bad" data-a="r-rm" data-i="${i}" aria-label="Remove ${esc(x.name)}">Remove</button></div>
@@ -457,6 +466,7 @@ document.addEventListener('input', e => {
   save();
 });
 addEventListener('online', () => sync());
+addEventListener('offline', () => { if (tab === 'history' && !S.edit) render(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { keepAwake(); sync(); } });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 render(); keepAwake(); sync();

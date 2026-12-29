@@ -23,7 +23,7 @@ test('two phones, two sheets, offline logging, edit, delete, restore', async () 
     await p.click('[data-a=connect]'); await p.getByText('Up to date.').waitFor();
   }
   try {
-    const p = await phone(); await shot(p, 'start'); await nav(p, 'History'); assert.equal(await p.locator('a.link').count(), 0); await connect(p, 'me'); await shot(p, 'settings');
+    const p = await phone(); await shot(p, 'start'); await nav(p, 'History'); assert.equal(await p.locator('a.link').count(), 0); await p.getByText('No Google Sheet connected.').waitFor(); await shot(p, 'unconnected'); await connect(p, 'me'); await shot(p, 'settings');
     await p.evaluate(() => navigator.serviceWorker.ready); await p.reload();
     await p.context().setOffline(true); await p.reload();             // opens with no signal
     await p.getByText('Push', { exact: true }).click();
@@ -32,9 +32,9 @@ test('two phones, two sheets, offline logging, edit, delete, restore', async () 
     assert.ok(await p.locator('#rest').isVisible()); await shot(p, 'workout');
     await p.reload(); assert.equal(await p.locator('[data-f=s-w]').first().inputValue(), '62.5'); // survives a restart
     await p.click('[data-a=pick]'); await p.fill('#find', 'Sled <b>'); await p.click('[data-a=p-new]');
-    await p.click('[data-a=finish]'); await p.getByText('waiting to sync').waitFor();
+    await p.click('[data-a=finish]'); await p.getByText('On this phone only', { exact: true }).waitFor(); await p.getByText('1 workout on this phone only.').waitFor(); await p.getByText('You are offline').waitFor(); await p.waitForTimeout(3700); await shot(p, 'unsynced');
     assert.equal(sheets.me.rows('Sets').length, 0);
-    await p.context().setOffline(false); await p.getByText('waiting to sync').waitFor({ state: 'detached' });
+    await p.context().setOffline(false); await p.getByText('In Google Sheet', { exact: true }).waitFor(); await p.getByText('Everything is in your Google Sheet.').waitFor();
     assert.equal(sheets.me.rows('Sets').length, 1); assert.equal(sheets.me.rows('Sets')[0][6], 62.5);
     await shot(p, 'history');
     await nav(p, 'Workout'); await p.getByText('Push', { exact: true }).click();
@@ -97,7 +97,9 @@ test('two phones, two sheets, offline logging, edit, delete, restore', async () 
     await p5.waitForFunction(() => !S.workouts[0].dirty); assert.deepEqual(sheets.partner.rows('Sets').map(r => [r[6], r[8], r[9]]), [['', 1500, 5000], ['', 1440, 5000], ['', 110, 500], [32, '', 40]]);
     await p5.click('[data-a=open]'); await f5(0, 'x-unit').selectOption('m'); assert.equal(await f5(0, 's-d').inputValue(), '5000'); await p5.click('[data-a=e-save]');
     await p5.waitForFunction(() => !S.workouts[0].dirty && !S.newExercises.length); assert.equal(sheets.partner.rows('Sets')[0][9], 5000);
-    assert.equal(sheets.partner.rows('Exercises').find(r => r[0] === 'Treadmill Run')[3], 'm'); await p5.waitForTimeout(3600); await shot(p5, 'history-dist');
+    assert.equal(sheets.partner.rows('Exercises').find(r => r[0] === 'Treadmill Run')[3], 'm'); await p5.waitForTimeout(3600); await shot(p5, 'synced');
+    sheets.partner.tabs.Sets.g[4][6] = 36; await p5.click('[data-a=sync]'); await p5.getByText('36 kg for 40 m').waitFor(); // edits in the sheet come back
+    sheets.partner.tabs.Sets.g[4][6] = 32; await p5.click('[data-a=sync]'); await p5.getByText('32 kg for 40 m').waitFor();
     assert.equal(await p5.locator('a.link').getAttribute('href'), 'https://docs.google.com/spreadsheets/d/test/edit'); await nav(p5, 'Settings'); assert.equal(await p5.evaluate(() => S.rest), 60); await p5.locator('h2', { hasText: 'Units' }).scrollIntoViewIfNeeded(); await p5.evaluate(() => scrollTo(0, 1e4)); await shot(p5, 'units');
     await p5.click('[data-k=distance][data-v=imperial]'); await p5.click('[data-k=time][data-v=sec]'); await nav(p5, 'History');
     for (const t of ['5468.1 yd in 1500 sec', '32 kg for 43.7 yd']) await p5.getByText(t).waitFor();

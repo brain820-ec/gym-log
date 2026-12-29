@@ -86,3 +86,7 @@ label.kind select.du{flex:0 0 78px}
 .item label.kind{margin:2px 0 8px}
 .link{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:16px;border:2px solid var(--ink);color:inherit;font:600 20px/1.1 var(--caps);text-transform:uppercase;text-decoration:none}
 .link:active{background:var(--ink);color:var(--bg)}
+.status{display:flex;align-items:center;gap:14px;margin-top:16px;padding:2px 0 2px 14px;border-left:8px double var(--ink)}.status.in{border-left-style:solid}
+.status p{flex:1;margin:0}.status button{flex:none}
+.sync{display:flex;align-items:center;gap:8px;margin:4px 0 8px;font-size:14px;font-weight:600}
+.sync::before{content:"";width:12px;height:12px;border:2px solid currentColor}.sync.in::before{background:currentColor}
