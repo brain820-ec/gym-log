@@ -7,10 +7,7 @@ test('two phones, two sheets, offline logging, edit, delete, restore', async () 
   const srv = http.createServer((q, r) => { const f = path.join(__dirname, '../docs', q.url === '/' ? 'index.html' : q.url.split('?')[0]);
     fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': types[f.split('.').pop()] || '' }); r.end(d); }); }).listen(0);
   const base = `http://localhost:${srv.address().port}/`, browser = await chromium.launch(), errors = [];
-  const sheets = { me: fake(), partner: fake(), old: fake() };
-  // The first version of the script: no version number in its replies.
-  const oldPost = sheets.old.post.bind(sheets.old), oldReply = b => { const j = JSON.parse(oldPost(b)); delete j.version; j.exercises.forEach(x => delete x.timed); return JSON.stringify(j); };
-  sheets.old.post = oldReply;
+  const sheets = { me: fake(), partner: fake(), other: fake() };
   async function phone() {
     const c = await browser.newContext({ ...devices['iPhone 14'], defaultBrowserType: undefined });
     await c.route('https://script.google.com/**', r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
@@ -38,36 +35,46 @@ test('two phones, two sheets, offline logging, edit, delete, restore', async () 
     await p.click('[data-a=finish]'); await p.getByText('waiting to sync').waitFor();
     assert.equal(sheets.me.rows('Sets').length, 0);
     await p.context().setOffline(false); await p.getByText('waiting to sync').waitFor({ state: 'detached' });
-    assert.equal(sheets.me.rows('Sets').length, 1); assert.equal(sheets.me.rows('Sets')[0][5], 62.5);
+    assert.equal(sheets.me.rows('Sets').length, 1); assert.equal(sheets.me.rows('Sets')[0][6], 62.5);
     await shot(p, 'history');
     await nav(p, 'Workout'); await p.getByText('Push', { exact: true }).click();
     assert.equal(await p.locator('[data-f=s-w]').first().inputValue(), '62.5');  // pre-filled from last time
     await p.click('[data-a=discard]');
     await nav(p, 'History'); await p.click('[data-a=open]'); await p.locator('[data-f=s-w]').first().fill('65'); await p.click('[data-a=e-save]');
-    await p.waitForFunction(() => !JSON.parse(localStorage.gymlog).workouts[0].dirty); assert.equal(sheets.me.rows('Sets')[0][5], 65);
+    await p.waitForFunction(() => !JSON.parse(localStorage.gymlog3).workouts[0].dirty); assert.equal(sheets.me.rows('Sets')[0][6], 65);
     const p2 = await phone(); await connect(p2, 'partner'); await nav(p2, 'History'); await p2.getByText('Finished workouts appear here').waitFor();
     assert.equal(sheets.partner.rows('Sets').length, 0);
-    const p3 = await phone(); await connect(p3, 'me'); await nav(p3, 'History'); await p3.getByText('65×8').waitFor(); // replacement phone
+    const p3 = await phone(); await connect(p3, 'me'); await nav(p3, 'History'); await p3.getByText('65 kg × 8 reps').waitFor(); // replacement phone
     await nav(p, 'History'); await p.click('[data-a=open]'); await p.click('[data-a=e-del]');
-    await p.waitForFunction(() => !JSON.parse(localStorage.gymlog).deleted.length); assert.equal(sheets.me.rows('Sets').length, 0);
+    await p.waitForFunction(() => !JSON.parse(localStorage.gymlog3).deleted.length); assert.equal(sheets.me.rows('Sets').length, 0);
     await nav(p, 'Routines'); await p.click('[data-a=r-new]'); await p.fill('[data-f=r-name]', 'Quick'); await p.click('[data-a=pick]'); await p.locator('[data-a=p-add]').first().click();
-    await p.click('[data-a=r-save]'); await p.waitForFunction(() => !JSON.parse(localStorage.gymlog).routinesRev);
+    await p.click('[data-a=r-save]'); await p.waitForFunction(() => !JSON.parse(localStorage.gymlog3).routinesRev);
     assert.ok(sheets.me.rows('Routines').some(r => r[0] === 'Quick'));
     const bg = () => p.evaluate(() => getComputedStyle(document.body).backgroundColor), DARK = 'rgb(18, 21, 18)', LIGHT = 'rgb(244, 245, 242)';
     await nav(p, 'Settings'); await p.click('[data-a=theme][data-t=dark]'); assert.equal(await bg(), DARK); await shot(p, 'dark-settings');
     await p.reload(); assert.equal(await bg(), DARK); await p.waitForFunction(() => document.querySelector('header img').naturalWidth > 0); await shot(p, 'dark-start');
     await p.emulateMedia({ colorScheme: 'dark' }); await nav(p, 'Settings'); await p.click('[data-a=theme][data-t=light]'); assert.equal(await bg(), LIGHT);
     await p.click('[data-a=theme][data-t=auto]'); assert.equal(await bg(), DARK); await p.emulateMedia({ colorScheme: 'light' }); assert.equal(await bg(), LIGHT);
-    const p4 = await phone(); await connect(p4, 'old'); await nav(p4, 'Workout'); await p4.getByText('Start empty workout').click();
-    await p4.click('[data-a=pick]'); await p4.fill('#find', 'plank'); await p4.locator('[data-a=p-add]').click();
-    await p4.locator('[data-f=s-t]').first().fill('1:30'); await p4.locator('.tick').first().click(); await shot(p4, 'timed');
-    await p4.click('[data-a=finish]'); await p4.locator('[data-a=open]').getByText('1:30').waitFor(); await nav(p4, 'Settings');
-    await p4.getByText('needs the updated script').waitFor(); assert.equal(sheets.old.rows('Sets').length, 0); // held back, not lost
-    sheets.old.post = oldPost; await p4.click('[data-a=sync]'); await p4.getByText('Up to date.').waitFor();
-    assert.equal(sheets.old.rows('Sets')[0][16], 90); await nav(p4, 'History'); await p4.locator('[data-a=open]').getByText('1:30').waitFor();
-    await nav(p4, 'Workout'); await p4.getByText('Legs', { exact: true }).click(); await p4.locator('[data-a=x-timed]').first().click();
-    assert.equal(await p4.locator('[data-f=s-t]').count(), 3);
-    await p4.waitForTimeout(100); assert.ok(await p4.evaluate(() => JSON.parse(localStorage.gymlog).exercises.find(x => x.name === 'Squat').timed));
+    const p4 = await phone(); await connect(p4, 'other'); await nav(p4, 'Workout'); await p4.getByText('Start empty workout').click();
+    const add = async (find, kind) => { await p4.click('[data-a=pick]'); await p4.fill('#find', find); await p4.locator(kind ? `[data-kind="${kind}"]` : '[data-a=p-add]').first().click(); };
+    const card = n => p4.locator('section.card').nth(n), first = (n, f) => card(n).locator(`[data-f=${f}]`).first(), tick = n => card(n).locator('.tick').first().click();
+    await add('plank'); assert.equal(await card(0).locator('[data-f=s-w],[data-f=s-r]').count(), 0);
+    await tick(0); await p4.getByText('Enter the time first').waitFor();
+    await first(0, 'time').fill('1'); await card(0).locator('[data-f=time]').nth(1).fill('30'); await tick(0);
+    await add('pull up'); assert.equal(await card(1).locator('[data-f=s-w],[data-f=time]').count(), 0); await first(1, 's-r').fill('9'); await tick(1);
+    await add('Farmer carry', 'Weight and time'); await first(2, 's-w').fill('24'); await card(2).locator('[data-f=time]').nth(1).fill('90'); await tick(2);
+    assert.equal(await first(2, 'time').inputValue(), '1');                 // 90 sec becomes 1 min 30 sec
+    await add('squat'); await first(3, 's-r').fill('5'); await tick(3); await p4.getByText('Enter the weight first').waitFor();
+    await first(3, 's-w').fill('100'); await tick(3); await p4.evaluate(() => scrollTo(0, 0)); await shot(p4, 'kinds'); if (SHOTS) await p4.screenshot({ path: `${SHOTS}/kinds-full.png`, fullPage: true });
+    await p4.click('[data-a=finish]'); await p4.getByText('24 kg for 1 min 30 sec').waitFor(); await p4.getByText('9 reps').waitFor();
+    await p4.waitForFunction(() => !JSON.parse(localStorage.gymlog3).workouts[0].dirty);
+    assert.deepEqual(sheets.other.rows('Sets').map(r => [r[3], r[6], r[7], r[8]]), [['Time only', '', '', 90], ['Reps only', '', 9, ''], ['Weight and time', 24, '', 90], ['Weight and reps', 100, 5, '']]);
+    await nav(p4, 'Settings'); await p4.selectOption('[data-f=unit]', 'lb'); await nav(p4, 'History'); await p4.getByText('220.5 lb × 5 reps').waitFor(); await shot(p4, 'history-lb');
+    await nav(p4, 'Workout'); await p4.getByText('Legs', { exact: true }).click(); await first(0, 's-w').fill('135'); await tick(0);
+    assert.equal(await first(0, 's-w').inputValue(), '135'); await card(1).locator('[data-f=x-kind]').selectOption('Time only'); assert.equal(await card(1).locator('[data-f=time]').count(), 6);
+    await p4.click('[data-a=finish]'); await p4.waitForFunction(() => JSON.parse(localStorage.gymlog3).workouts.every(w => !w.dirty));
+    assert.equal(sheets.other.rows('Sets')[4][6], 61.235); assert.equal(sheets.other.rows('Exercises').find(r => r[0] === 'Romanian Deadlift')[2], 'Time only');
+    await nav(p4, 'Routines'); await p4.locator('[data-a=r-edit]').nth(2).click(); await shot(p4, 'routine');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); srv.close(); }
 });

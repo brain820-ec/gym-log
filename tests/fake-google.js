@@ -40,5 +40,5 @@ module.exports = function () {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../google-sheet/Code.gs'), 'utf8'), ctx);
   ctx.setup();
   return { tabs, props, setup: ctx.setup, post: b => ctx.doPost({ postData: { contents: typeof b === 'string' ? b : JSON.stringify(b) } }),
-    call(b) { return JSON.parse(this.post({ key: props.KEY, ...b })); }, rows: n => tabs[n].g.slice(1).filter(r => r.some(c => c !== '')) };
+    call(b) { return JSON.parse(this.post({ format: 3, key: props.KEY, ...b })); }, rows: n => tabs[n].g.slice(1).filter(r => r.some(c => c !== '')) };
 };

@@ -6,6 +6,6 @@ function applyTheme(t) {
   const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.querySelector('meta[name=theme-color]').content = dark ? '#121512' : '#f4f5f2';
 }
-function savedTheme() { try { return JSON.parse(localStorage.getItem('gymlog')).theme; } catch { return 'auto'; } }
+function savedTheme() { try { return JSON.parse(localStorage.getItem('gymlog3')).theme; } catch { return 'auto'; } }
 applyTheme(savedTheme());
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(savedTheme()));

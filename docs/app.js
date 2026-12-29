@@ -1,5 +1,5 @@
 'use strict';
-const STORE = 'gymlog';
+const STORE = 'gymlog3';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const uid = () => crypto.randomUUID();
@@ -8,11 +8,39 @@ const num = v => { const t = String(v).trim().replace(',', '.'); return t === ''
 const localDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const niceDay = s => new Date(s + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-/** Accepts seconds, or minutes and seconds such as 1:30. */
-const secs = v => { const m = /^\s*(\d+):([0-5]?\d)\s*$/.exec(v); return m ? m[1] * 60 + +m[2] : num(v); };
-const span = t => t < 60 ? `${t}s` : clock(Math.round(t));
-const isTimed = name => !!S.exercises.find(x => x.name === name)?.timed;
-const setText = (s, timed) => timed ? `${s.w ? s.w + '×' : ''}${span(s.t)}` : `${s.w === '' ? 'BW' : s.w}×${s.r}`;
+/* ---------- units ---------- */
+// What an exercise can track, and which measurements that uses: w = weight, r = reps, t = time.
+// Weight is always held in kg and time in seconds. Units are only applied when showing or reading a number.
+const KINDS = { 'Weight and reps': ['w', 'r'], 'Reps only': ['r'], 'Time only': ['t'], 'Weight and time': ['w', 't'] };
+const FORMAT = 3, LB = 2.2046226;
+const kindOf = name => S.exercises.find(x => x.name === name)?.kind || 'Weight and reps';
+const round = (n, dp) => +(+n).toFixed(dp);
+const showWeight = kg => kg === '' || kg == null ? '' : S.unit === 'lb' ? round(kg * LB, 1) : round(kg, 2);
+const readWeight = v => { const n = num(v); return n !== '' && S.unit === 'lb' ? round(n / LB, 3) : n; };
+const span = t => [t >= 60 && `${Math.floor(t / 60)} min`, (t % 60 || t < 60) && `${round(t % 60, 1)} sec`].filter(Boolean).join(' ');
+const reps = n => `${n} rep${+n === 1 ? '' : 's'}`;
+const setText = (s, kind) => ({
+  'Weight and reps': () => `${showWeight(s.w)} ${S.unit} × ${reps(s.r)}`, 'Reps only': () => reps(s.r),
+  'Time only': () => span(s.t), 'Weight and time': () => `${showWeight(s.w)} ${S.unit} for ${span(s.t)}`
+})[kind]();
+/** "3 sets of 60 kg × 8 reps, 55 kg × 10 reps" */
+function setsText(sets, kind) {
+  const runs = [];
+  sets.forEach(s => { const t = setText(s, kind), l = runs[runs.length - 1]; if (l && l.t === t) l.n++; else runs.push({ t, n: 1 }); });
+  return runs.map(r => r.n > 1 ? `${r.n} sets of ${r.t}` : r.t).join(', ');
+}
+/** A number box with its unit printed inside it. */
+const field = (value, unit, label, attrs, mode = 'numeric') =>
+  `<label class="field"><input inputmode="${mode}" autocomplete="off" aria-label="${esc(label)}" ${attrs} value="${esc(value ?? '')}"><span aria-hidden="true">${unit}</span></label>`;
+const timeFields = (t, label, attrs) => {
+  const blank = t === '' || t == null;
+  return `<div class="times">${field(blank ? '' : Math.floor(t / 60) || '', 'min', label + ', minutes', `${attrs} placeholder="0"`)}${field(blank ? '' : round(t % 60, 1), 'sec', label + ', seconds', `${attrs} placeholder="0"`)}</div>`;
+};
+function readTime(input) {
+  const [m, s] = [...input.closest('.times').querySelectorAll('input')].map(x => num(x.value));
+  return m === '' && s === '' ? '' : (+m || 0) * 60 + (+s || 0);
+}
+const kindSelect = (kind, attrs) => `<select ${attrs}>${Object.keys(KINDS).map(k => `<option ${k === kind ? 'selected' : ''}>${k}</option>`).join('')}</select>`;
 const oneRep = s => !(+s.r >= 1) ? 0 : +s.r === 1 ? +s.w : +s.w * (1 + s.r / 30);
 
 const groups = {
@@ -21,10 +49,10 @@ const groups = {
   Legs: ['Squat', 'Leg Press', 'Romanian Deadlift', 'Leg Curl', 'Leg Extension', 'Hip Thrust', 'Calf Raise'],
   Arms: ['Bicep Curl', 'Tricep Pushdown'], Core: ['Plank', 'Cable Crunch']
 };
-const rt = (name, ...items) => ({ name, items: items.map(([n, sets, reps]) => ({ name: n, sets, reps })) });
+const rt = (name, ...items) => ({ name, items: items.map(([n, sets, reps]) => ({ name: n, sets, reps, time: '' })) });
 const fresh = () => ({
-  v: 2, theme: 'auto', sheetVersion: 0, unit: 'kg', rest: 90, conn: '', lastSync: '', workouts: [], deleted: [], active: null, edit: null, newExercises: [], routinesRev: 0,
-  exercises: Object.entries(groups).flatMap(([group, ns]) => ns.map(name => ({ name, group, timed: name === 'Plank' }))),
+  theme: 'auto', unit: 'kg', rest: 90, conn: '', lastSync: '', workouts: [], deleted: [], active: null, edit: null, newExercises: [], routinesRev: 0,
+  exercises: Object.entries(groups).flatMap(([group, ns]) => ns.map(name => ({ name, group, kind: { Plank: 'Time only', 'Pull Up': 'Reps only' }[name] || 'Weight and reps' }))),
   routines: [
     rt('Push', ['Bench Press', 3, 8], ['Overhead Press', 3, 8], ['Lateral Raise', 3, 12], ['Tricep Pushdown', 3, 12]),
     rt('Pull', ['Lat Pulldown', 3, 10], ['Barbell Row', 3, 8], ['Face Pull', 3, 15], ['Bicep Curl', 3, 12]),
@@ -32,13 +60,7 @@ const fresh = () => ({
 });
 
 let S = fresh();
-try {
-  const saved = JSON.parse(localStorage.getItem(STORE) || 'null');
-  if (saved) {
-    S = { ...S, ...saved, v: 2 };
-    if (!saved.v) S.exercises.forEach(x => { if (x.name === 'Plank') x.timed = true; }); // saved before timed exercises existed
-  }
-} catch { /* unreadable: start clean */ }
+try { S = { ...S, ...JSON.parse(localStorage.getItem(STORE) || '{}') }; } catch { /* unreadable: start clean */ }
 let tab = 'workout', routineEdit = null, restEnd = 0, syncing = false, syncError = '', audio, wake, toastTimer;
 
 function save() {
@@ -53,31 +75,33 @@ function toast(m) {
 /* ---------- workouts ---------- */
 const current = () => S.edit || S.active;
 const newest = () => [...S.workouts].sort((a, b) => (b.date + b.startedAt).localeCompare(a.date + a.startedAt));
-function previous(name, w, timed) {
+function previous(name, w, kind) {
   for (const old of newest()) {
-    if (old.id === w.id || old.unit !== w.unit || old.date + old.startedAt > w.date + w.startedAt) continue;
-    const sets = old.exercises.filter(x => x.name === name && !!x.timed === timed).flatMap(x => x.sets).filter(s => s.type !== 'Warm-up');
+    if (old.id === w.id || old.date + old.startedAt > w.date + w.startedAt) continue;
+    const sets = old.exercises.filter(x => x.name === name && x.kind === kind).flatMap(x => x.sets).filter(s => s.type !== 'Warm-up');
     if (sets.length) return sets;
   }
   return [];
 }
-function makeExercise(name, w, sets, reps) {
-  const timed = isTimed(name), prev = previous(name, w, timed), n = sets || prev.length || 3;
-  return { name, notes: '', ...(timed && { timed }), sets: Array.from({ length: n }, (_, i) => {
-    const p = prev[i] || prev[prev.length - 1] || {};
-    return { id: uid(), type: 'Working', w: p.w ?? '', ...(timed ? { r: '', t: p.t ?? reps ?? '' } : { r: p.r ?? reps ?? '' }), done: false };
+function makeExercise(name, w, target = {}) {
+  const kind = kindOf(name), prev = previous(name, w, kind), n = target.sets || prev.length || 3;
+  return { name, kind, notes: '', sets: Array.from({ length: n }, (_, i) => {
+    const p = prev[i] || prev[prev.length - 1] || { w: '', r: target.reps ?? '', t: target.time ?? '' };
+    const s = { id: uid(), type: 'Working', done: false };
+    KINDS[kind].forEach(m => { s[m] = p[m] ?? ''; });
+    return s;
   }) };
 }
 function start(r) {
   const now = new Date();
-  const w = { id: uid(), name: r ? r.name : 'Workout', date: localDay(now), startedAt: now.toISOString(), endedAt: '', unit: S.unit, exercises: [] };
-  if (r) w.exercises = r.items.map(i => makeExercise(i.name, w, i.sets, i.reps));
+  const w = { id: uid(), name: r ? r.name : 'Workout', date: localDay(now), startedAt: now.toISOString(), endedAt: '', exercises: [] };
+  if (r) w.exercises = r.items.map(i => makeExercise(i.name, w, i));
   S.active = w; keepAwake();
 }
 /** Keeps only ticked sets and queues the workout for the sheet. */
 function store(w) {
   const old = S.workouts.find(x => x.id === w.id);
-  w.exercises.forEach(x => { x.sets = x.sets.filter(s => s.done); x.sets.forEach(s => { if (x.timed) s.r = ''; else delete s.t; }); });
+  w.exercises.forEach(x => { x.sets = x.sets.filter(s => s.done); });
   w.exercises = w.exercises.filter(x => x.sets.length);
   w.name = w.name.trim() || 'Workout';
   w.dirty = ((old && old.dirty) || 0) + 1;
@@ -87,8 +111,6 @@ const doneCount = w => w.exercises.reduce((n, x) => n + x.sets.filter(s => s.don
 const pending = () => S.workouts.filter(w => w.dirty).length + S.deleted.length + S.newExercises.length + (S.routinesRev ? 1 : 0);
 
 /* ---------- sync ---------- */
-const hasTime = w => w.exercises.some(x => x.timed);
-const OLD_SHEET = 'Your sheet needs the updated script before timed exercises can sync. They are safe on this phone until then.';
 function parseCode(c) {
   const m = /^(https:\/\/script\.google\.com\/\S+\/exec)#(\w{20,})$/.exec(c.trim());
   return m && { url: m[1], key: m[2] };
@@ -98,18 +120,17 @@ async function sync(manual) {
   if (!c || syncing) return;
   if (!navigator.onLine) { if (manual) toast('You are offline. It will sync when you reconnect.'); return; }
   syncing = true; syncError = ''; if (tab === 'settings') render();
-  const sent = { conn: S.conn, rev: S.routinesRev, deleted: [...S.deleted], // A sheet on the old script would drop the times, so hold those back until it reports the new version.
-    ex: clone(S.newExercises.filter(x => S.sheetVersion >= 2 || !x.timed)), w: clone(S.workouts.filter(w => w.dirty && (S.sheetVersion >= 2 || !hasTime(w)))) };
-  let again = false;
+  const sent = { conn: S.conn, rev: S.routinesRev, deleted: [...S.deleted], ex: clone(S.newExercises), w: clone(S.workouts.filter(w => w.dirty)) };
   try {
     let j;
     try {
       // text/plain avoids a cross-origin preflight, which Apps Script cannot answer.
       const res = await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: AbortSignal.timeout(45000),
-        body: JSON.stringify({ key: c.key, deleted: sent.deleted, newExercises: sent.ex, workouts: sent.w.map(({ dirty, ...w }) => w), routines: sent.rev ? S.routines : null }) });
+        body: JSON.stringify({ format: FORMAT, key: c.key, deleted: sent.deleted, newExercises: sent.ex, workouts: sent.w.map(({ dirty, ...w }) => w), routines: sent.rev ? S.routines : null }) });
       j = await res.json();
     } catch { throw new Error('Could not reach your sheet. If this keeps happening, check that the deployment allows access to "Anyone".'); }
     if (!j.ok) throw new Error(j.error || 'The sheet refused the sync.');
+    if (j.format !== FORMAT) throw new Error('Your sheet has an older script. Set it up again with the latest Code.gs.');
     if (S.conn === sent.conn) {
       const revs = new Map(sent.w.map(w => [w.id, w.dirty]));
       S.deleted = S.deleted.filter(id => !sent.deleted.includes(id));
@@ -117,20 +138,16 @@ async function sync(manual) {
       const keep = S.workouts.filter(w => w.dirty && w.dirty !== revs.get(w.id));
       const skip = new Set([...S.deleted, ...keep.map(w => w.id)]);
       S.workouts = j.workouts.filter(w => !skip.has(w.id)).concat(keep);
-      S.newExercises = S.newExercises.filter(x => !sent.ex.some(y => y.name === x.name && y.timed === x.timed));
-      const old = new Map(S.exercises.map(x => [x.name, x.timed])), waiting = new Set(S.newExercises.map(x => x.name));
-      S.exercises = j.exercises.map(x => ({ ...x, timed: x.timed ?? !!old.get(x.name) })).filter(x => !waiting.has(x.name)).concat(S.newExercises);
-      again = (j.version || 1) >= 2 && S.sheetVersion < 2 && (S.newExercises.length > 0 || S.workouts.some(w => w.dirty));
-      S.sheetVersion = j.version || 1;
-      if (S.sheetVersion < 2 && (S.newExercises.some(x => x.timed) || S.workouts.some(w => w.dirty && hasTime(w)))) syncError = OLD_SHEET;
+      S.newExercises = S.newExercises.filter(x => !sent.ex.some(y => y.name === x.name && y.kind === x.kind));
+      const waiting = new Set(S.newExercises.map(x => x.name));
+      S.exercises = j.exercises.filter(x => !waiting.has(x.name)).concat(S.newExercises);
       if (S.routinesRev === sent.rev) { S.routinesRev = 0; S.routines = j.routines; }
       S.lastSync = new Date().toISOString();
       save();
-      if (manual && !again) toast(syncError || 'Synced with your sheet');
+      if (manual) toast('Synced with your sheet');
     }
   } catch (e) { syncError = e.message; if (manual) toast(e.message); }
   syncing = false;
-  if (again) return sync(manual);
   // Do not redraw under someone who is typing.
   if (!document.activeElement?.matches('input,textarea,select') && !$('#picker').open) render();
 }
@@ -163,6 +180,10 @@ async function keepAwake() {
 }
 
 /* ---------- screens ---------- */
+function targetText(i) {
+  const t = KINDS[kindOf(i.name)].includes('t') ? i.time && span(i.time) : i.reps && reps(i.reps);
+  return `${i.sets} set${+i.sets === 1 ? '' : 's'}${t ? ' of ' + t : ''}`;
+}
 const views = {
   workout() {
     if (S.active) return editor(S.active, false);
@@ -176,16 +197,17 @@ const views = {
     const list = newest();
     return `<h1>History</h1>${list.length ? '' : '<p class="mute">Finished workouts appear here.</p>'}
       ${list.map(w => `<button class="card tap" data-a="open" data-id="${esc(w.id)}"><b>${esc(w.name)}</b><span class="mute">${niceDay(w.date)}${w.dirty && S.conn ? ' · waiting to sync' : ''}</span>
-        ${w.exercises.map(x => `<br>${esc(x.name)} <span class="mute">${esc(x.sets.map(s => setText(s, x.timed)).join(', '))}</span>`).join('')}</button>`).join('')}`;
+        ${w.exercises.map(x => `<br>${esc(x.name)} <span class="mute">${esc(setsText(x.sets, x.kind))}</span>`).join('')}</button>`).join('')}`;
   },
   routines() {
     const r = routineEdit && routineEdit.r;
-    if (!r) return `<h1>Routines</h1>${S.routines.map((x, i) => `<button class="card tap" data-a="r-edit" data-i="${i}"><b>${esc(x.name)}</b><span class="mute">${esc(x.items.map(y => `${y.name} ${y.sets}×${y.reps ? (isTimed(y.name) ? span(y.reps) : y.reps) : '?'}`).join(', '))}</span></button>`).join('')}
+    if (!r) return `<h1>Routines</h1>${S.routines.map((x, i) => `<button class="card tap" data-a="r-edit" data-i="${i}"><b>${esc(x.name)}</b><span class="mute">${esc(x.items.map(y => `${y.name}: ${targetText(y)}`).join(', '))}</span></button>`).join('')}
       <button class="pri wide" data-a="r-new">New routine</button>`;
     return `<h1>Edit routine</h1><label>Name<input data-f="r-name" value="${esc(r.name)}"></label>
-      <div class="card"><div class="item mute"><span>Exercise</span><span>Sets</span><span>Reps or secs</span><span></span></div>
-      ${r.items.map((x, i) => `<div class="item"><span>${esc(x.name)}</span><input inputmode="numeric" aria-label="Sets of ${esc(x.name)}" data-f="r-sets" data-i="${i}" value="${esc(x.sets)}">
-        <input inputmode="numeric" aria-label="${isTimed(x.name) ? 'Seconds' : 'Reps'} of ${esc(x.name)}" data-f="r-reps" data-i="${i}" value="${esc(x.reps)}"><button data-a="r-rm" data-i="${i}" aria-label="Remove ${esc(x.name)}">✕</button></div>`).join('')}
+      <div class="card">${r.items.map((x, i) => `<div class="item"><div class="row"><b class="grow">${esc(x.name)}</b><button class="txt bad" data-a="r-rm" data-i="${i}" aria-label="Remove ${esc(x.name)}">Remove</button></div>
+        <div class="fields">${field(x.sets, 'sets', 'Sets of ' + x.name, `data-f="r-sets" data-i="${i}"`)}${KINDS[kindOf(x.name)].includes('t')
+          ? timeFields(x.time, 'Target time for ' + x.name, `data-f="time" data-k="routine" data-i="${i}"`)
+          : field(x.reps, 'reps', 'Target reps for ' + x.name, `data-f="r-reps" data-i="${i}"`)}</div></div>`).join('')}
       <button class="wide" data-a="pick">Add exercise</button></div>
       <button class="pri wide" data-a="r-save">Save routine</button><button class="wide" data-a="r-cancel">Cancel</button>
       ${routineEdit.i >= 0 ? '<button class="txt bad wide" data-a="r-del">Delete routine</button>' : ''}`;
@@ -201,7 +223,8 @@ const views = {
       <div class="card"><h2>Preferences</h2>
       <fieldset><legend>Appearance</legend><div class="seg">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([t, n]) => `<button data-a="theme" data-t="${t}" aria-pressed="${S.theme === t}">${n}</button>`).join('')}</div></fieldset>
       <label>Weight unit<select data-f="unit">${['kg', 'lb'].map(u => `<option ${S.unit === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
-      <label>Rest between sets, in seconds (0 turns it off)<input inputmode="numeric" data-f="rest" value="${esc(S.rest)}"></label></div>
+      <p class="mute">Changing this converts your history too. Your sheet always uses kg.</p>
+      <fieldset><legend>Rest between sets</legend>${timeFields(S.rest, 'Rest between sets', 'data-f="time" data-k="rest"')}<p class="mute">Set both to 0 to turn the timer off.</p></fieldset></div>
       <button class="txt bad wide" data-a="erase">Erase this phone's data</button>`;
   }
 };
@@ -209,18 +232,16 @@ function editor(w, past) {
   return `<label class="first">Workout name<input data-f="w-name" value="${esc(w.name)}"></label>
     ${past ? `<label>Date<input type="date" data-f="w-date" value="${esc(w.date)}"></label>` : `<p class="mute">Started ${new Date(w.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Tap a set number to mark a warm-up.</p>`}
     ${w.exercises.map((x, i) => {
-      const prev = previous(x.name, w, !!x.timed); let n = 0;
+      const prev = previous(x.name, w, x.kind), has = m => KINDS[x.kind].includes(m); let n = 0;
       return `<section class="card"><div class="row"><h2 class="grow">${esc(x.name)}</h2><button class="txt bad" data-a="x-rm" data-i="${i}" aria-label="Remove ${esc(x.name)}">Remove</button></div>
-      ${prev.length ? `<p class="mute">Last time: ${esc(prev.map(s => setText(s, x.timed)).join(', '))}</p>` : ''}
-      <div class="set head"><span>Set</span><span>${x.timed ? 'Added ' : ''}${esc(w.unit)}</span><span>${x.timed ? 'Seconds' : 'Reps'}</span><span>Done</span></div>
-      ${x.sets.map((s, j) => { const l = s.type === 'Warm-up' ? 'W' : ++n; return `<div class="set ${s.done ? 'done' : ''}">
-        <button data-a="s-type" data-i="${i}" data-j="${j}" aria-label="Set ${l}, ${s.type}. Tap to change type">${l}</button>
-        <input inputmode="decimal" aria-label="Weight, set ${l}" data-f="s-w" data-i="${i}" data-j="${j}" value="${esc(s.w)}">
-        <input inputmode="numeric" aria-label="${x.timed ? 'Seconds' : 'Reps'}, set ${l}" data-f="${x.timed ? 's-t' : 's-r'}" data-i="${i}" data-j="${j}" value="${esc(x.timed ? s.t : s.r)}">
-        <button class="tick" data-a="s-done" data-i="${i}" data-j="${j}" aria-pressed="${s.done}" aria-label="Set ${l} done">✓</button></div>`; }).join('')}
+      <label class="kind">Tracks ${kindSelect(x.kind, `data-f="x-kind" data-i="${i}" aria-label="What ${esc(x.name)} tracks"`)}</label>
+      ${prev.length ? `<p class="mute">Last time: ${esc(setsText(prev, x.kind))}</p>` : ''}
+      ${x.sets.map((s, j) => { const l = s.type === 'Warm-up' ? 'W' : ++n, at = `data-i="${i}" data-j="${j}"`; return `<div class="set ${s.done ? 'done' : ''}">
+        <button data-a="s-type" ${at} aria-label="Set ${l}, ${s.type}. Tap to change type">${l}</button>
+        <div class="fields">${has('w') ? field(showWeight(s.w), S.unit, `Weight in ${S.unit}, set ${l}`, `data-f="s-w" ${at}`, 'decimal') : ''}${has('r') ? field(s.r, 'reps', `Reps, set ${l}`, `data-f="s-r" ${at}`) : ''}${has('t') ? timeFields(s.t, `Time, set ${l}`, `data-f="time" data-k="set" ${at}`) : ''}</div>
+        <button class="tick" data-a="s-done" ${at} aria-pressed="${s.done}" aria-label="Set ${l} done">✓</button></div>`; }).join('')}
       <div class="row"><button class="txt" data-a="s-add" data-i="${i}">Add set</button>${x.sets.length > 1 ? `<button class="txt" data-a="s-rm" data-i="${i}">Remove last set</button>` : ''}</div>
-      <input aria-label="Notes for ${esc(x.name)}" placeholder="Notes" data-f="x-notes" data-i="${i}" value="${esc(x.notes)}">
-      <button class="txt" data-a="x-timed" data-i="${i}">${x.timed ? 'Measure in reps instead' : 'Measure in time instead'}</button></section>`;
+      <input aria-label="Notes for ${esc(x.name)}" placeholder="Notes" data-f="x-notes" data-i="${i}" value="${esc(x.notes)}"></section>`;
     }).join('')}
     <button class="wide" data-a="pick">Add exercise</button>
     <button class="pri wide" data-a="${past ? 'e-save' : 'finish'}">${past ? 'Save changes' : 'Finish workout'}</button>
@@ -237,11 +258,11 @@ function openPicker() {
 function drawPicker() {
   const q = $('#find').value.trim(), hit = S.exercises.filter(x => (x.name + ' ' + x.group).toLowerCase().includes(q.toLowerCase()));
   const exact = S.exercises.some(x => x.name.toLowerCase() === q.toLowerCase());
-  $('#picker .list').innerHTML = (q && !exact ? '<button class="pri" data-a="p-new">Add “' + esc(q) + '”</button><button data-a="p-new" data-timed="1">Add “' + esc(q) + '” as a timed exercise</button>' : '') +
-    hit.map(x => `<button data-a="p-add" data-n="${esc(x.name)}">${esc(x.name)} <span class="mute">${esc(x.group)}</span></button>`).join('');
+  $('#picker .list').innerHTML = (q && !exact ? `<fieldset><legend>Add “${esc(q)}”. What does it track?</legend>${Object.keys(KINDS).map(k => `<button data-a="p-new" data-kind="${k}">${k}</button>`).join('')}</fieldset>` : '') +
+    hit.map(x => `<button data-a="p-add" data-n="${esc(x.name)}">${esc(x.name)} <span class="mute">${esc([x.group, x.kind].filter(Boolean).join(' · '))}</span></button>`).join('');
 }
 function choose(name) {
-  if (tab === 'routines') routineEdit.r.items.push({ name, sets: 3, reps: isTimed(name) ? 30 : 10 });
+  if (tab === 'routines') routineEdit.r.items.push({ name, sets: 3, ...(KINDS[kindOf(name)].includes('t') ? { reps: '', time: 30 } : { reps: 10, time: '' }) });
   else { const w = current(); w.exercises.push(makeExercise(name, w)); }
   $('#picker').close();
 }
@@ -255,35 +276,32 @@ const act = {
   'p-close'() { $('#picker').close(); return false; },
   'p-add'(d) { choose(d.n); },
   'p-new'(d) {
-    const x = { name: $('#find').value.trim().replace(/"/g, ''), group: '', timed: !!d.timed };
+    const x = { name: $('#find').value.trim().replace(/"/g, ''), group: '', kind: d.kind };
     if (!x.name) return;
     S.exercises.push(x); S.newExercises.push(x); choose(x.name);
   },
   'x-rm'(d) { const w = current(); if (!w.exercises[d.i].sets.some(s => s.done) || confirm(`Remove ${w.exercises[d.i].name} and its sets?`)) w.exercises.splice(d.i, 1); },
-  'x-timed'(d) {
-    const x = current().exercises[d.i], timed = !x.timed;
-    if (x.sets.some(s => s.done) && !confirm('The ticked sets will need re-entering. Continue?')) return false;
-    x.timed = timed; x.sets.forEach(s => { s.done = false; if (timed) s.t ??= ''; });
-    // Remember the choice for this exercise from now on.
-    const e = { group: '', ...S.exercises.find(y => y.name === x.name), name: x.name, timed };
-    S.exercises = S.exercises.filter(y => y.name !== x.name).concat(e);
-    S.newExercises = S.newExercises.filter(y => y.name !== x.name).concat(e);
-  },
   's-type'(d) { const s = current().exercises[d.i].sets[d.j]; s.type = s.type === 'Warm-up' ? 'Working' : 'Warm-up'; },
-  's-add'(d) { const x = current().exercises[d.i], l = x.sets[x.sets.length - 1]; x.sets.push({ id: uid(), type: 'Working', w: l?.w ?? '', r: l?.r ?? '', ...(x.timed && { t: l?.t ?? '' }), done: false }); },
+  's-add'(d) {
+    const x = current().exercises[d.i], l = x.sets[x.sets.length - 1] || {}, s = { id: uid(), type: 'Working', done: false };
+    KINDS[x.kind].forEach(m => { s[m] = l[m] ?? ''; });
+    x.sets.push(s);
+  },
   's-rm'(d) { current().exercises[d.i].sets.pop(); },
   's-done'(d) {
     const w = current(), x = w.exercises[d.i], s = x.sets[d.j];
     if (s.done) { s.done = false; return; }
-    if (!(+(x.timed ? s.t : s.r) >= 1)) { toast(x.timed ? 'Enter the time first' : 'Enter the reps first'); return false; }
+    const missing = KINDS[x.kind].find(m => m === 'w' ? s.w === '' : !(+s[m] >= 1));
+    if (missing) { toast({ w: 'Enter the weight first. For bodyweight, change Tracks to “Reps only” or “Time only”.', r: 'Enter the reps first', t: 'Enter the time first' }[missing]); return false; }
     if (!S.edit) {
-      const past = S.workouts.filter(o => o.unit === w.unit).concat(w).flatMap(o => o.exercises).filter(o => o.name === x.name && !!o.timed === !!x.timed).flatMap(o => o.sets).filter(o => o.done && o.type !== 'Warm-up');
-      const score = o => x.timed ? (+o.w >= +s.w ? +o.t : 0) : oneRep(o); // a longer hold only counts against equal or heavier ones
+      const past = S.workouts.concat(w).flatMap(o => o.exercises).filter(o => o.name === x.name && o.kind === x.kind).flatMap(o => o.sets).filter(o => o.done && o.type !== 'Warm-up');
+      const score = o => ({ 'Weight and reps': () => oneRep(o), 'Reps only': () => +o.r, 'Time only': () => +o.t,
+        'Weight and time': () => +o.w >= +s.w ? +o.t : 0 })[x.kind](); // only compare with equal or heavier holds
       if (s.type !== 'Warm-up' && past.length && score(s) > Math.max(...past.map(score))) toast(`New best for ${x.name}!`);
       startRest();
     }
     s.done = true;
-    if (s.type !== 'Warm-up') x.sets.slice(+d.j + 1).forEach(n => { if (n.w === '' && !n.done) n.w = s.w; });
+    if (s.type !== 'Warm-up' && s.w !== undefined) x.sets.slice(+d.j + 1).forEach(n => { if (n.w === '' && !n.done) n.w = s.w; });
   },
   finish() {
     const w = S.active, all = w.exercises.reduce((n, x) => n + x.sets.length, 0), n = doneCount(w);
@@ -323,7 +341,7 @@ const act = {
       if (parseCode(c).url !== parseCode(S.conn).url && !confirm('This is a different sheet. The workouts on this phone will be added to it. If it belongs to someone else, cancel and erase this phone\'s data first.')) return false;
       S.workouts.forEach(w => { w.dirty = (w.dirty || 0) + 1; });
     }
-    S.conn = c; S.sheetVersion = 0; navigator.storage?.persist?.(); setTimeout(() => sync(true));
+    S.conn = c; navigator.storage?.persist?.(); setTimeout(() => sync(true));
   },
   theme(d) { S.theme = d.t; applyTheme(d.t); },
   sync() { sync(true); return false; },
@@ -338,14 +356,27 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]');
   if (b && act[b.dataset.a](b.dataset) !== false) { save(); render(); }
 });
+function setKind(x, kind) {
+  if (x.sets.some(s => s.done) && !confirm('The ticked sets will need checking and ticking again. Continue?')) return;
+  x.kind = kind;
+  x.sets.forEach(s => { s.done = false; ['w', 'r', 't'].forEach(m => { if (KINDS[kind].includes(m)) s[m] ??= ''; else delete s[m]; }); });
+  if (S.edit) return; // correcting an old workout does not change the exercise from now on
+  const e = { group: '', ...S.exercises.find(y => y.name === x.name), name: x.name, kind };
+  S.exercises = S.exercises.map(y => y.name === x.name ? e : y);
+  if (!S.exercises.includes(e)) S.exercises.push(e);
+  S.newExercises = S.newExercises.filter(y => y.name !== x.name).concat(e);
+}
 document.addEventListener('input', e => {
   const t = e.target, { f, i, j } = t.dataset;
   if (t.id === 'find') return drawPicker();
   if (!f) return;
   const w = current(), v = t.value;
-  if (f === 's-w') w.exercises[i].sets[j].w = num(v);
+  if (f === 's-w') w.exercises[i].sets[j].w = readWeight(v);
   else if (f === 's-r') w.exercises[i].sets[j].r = num(v);
-  else if (f === 's-t') w.exercises[i].sets[j].t = secs(v);
+  else if (f === 'time') {
+    const s = readTime(t), k = t.dataset.k;
+    if (k === 'set') w.exercises[i].sets[j].t = s; else if (k === 'routine') routineEdit.r.items[i].time = s; else S.rest = s || 0;
+  } else if (f === 'x-kind') { setKind(w.exercises[i], v); save(); return render(); }
   else if (f === 'x-notes') w.exercises[i].notes = v;
   else if (f === 'w-name') w.name = v;
   else if (f === 'w-date') { if (v) w.date = v; }
@@ -353,7 +384,6 @@ document.addEventListener('input', e => {
   else if (f === 'r-sets') routineEdit.r.items[i].sets = num(v);
   else if (f === 'r-reps') routineEdit.r.items[i].reps = num(v);
   else if (f === 'unit') S.unit = v;
-  else if (f === 'rest') S.rest = num(v) || 0;
   save();
 });
 addEventListener('online', () => sync());
