@@ -29,6 +29,19 @@ test('exercises are not duplicated and routines are replaced', () => {
   const rs = [{ name: 'A', items: [{ name: 'Sled', sets: 4, reps: 10 }] }];
   assert.deepEqual(g.call({ routines: rs }).routines, rs); assert.deepEqual(g.call({}).routines, rs);
 });
+test('timed sets round-trip and exercises remember their measure', () => {
+  const g = fake(), w = W('a', '2026-12-20', { exercises: [{ name: 'Plank', notes: '', timed: true, sets: [{ id: 'p', type: 'Working', w: '', r: '', t: 90, done: true }] }] });
+  assert.deepEqual(g.call({ workouts: [w] }).workouts, [w]); assert.equal(g.rows('Sets')[0][16], 90);
+  const m = (r, n) => r.exercises.find(x => x.name === n).timed;
+  assert.equal(m(g.call({}), 'Plank'), true); assert.equal(m(g.call({}), 'Squat'), false);
+  assert.equal(m(g.call({ newExercises: [{ name: 'Squat', timed: true }] }), 'Squat'), true); assert.equal(m(g.call({}), 'Squat'), true);
+});
+test('a sheet from the first version upgrades in place', () => {
+  const g = fake(); g.call({ workouts: [W('a', '2026-12-20')] });
+  g.tabs.Sets.g.forEach(r => { r.length = 16; }); g.tabs.Exercises.g.forEach(r => { r.length = 2; });
+  const r = g.call({}); assert.deepEqual(r.workouts, [W('a', '2026-12-20')]);
+  assert.equal(r.exercises.find(x => x.name === 'Plank').timed, true); assert.equal(g.tabs.Sets.g[0][16], 'Time (s)');
+});
 test('two people have separate keys and data', () => {
   const a = fake(), b = fake(); a.call({ workouts: [W('a', '2026-12-20')] });
   assert.notEqual(a.props.KEY, b.props.KEY); assert.equal(b.call({}).workouts.length, 0);
