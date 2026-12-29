@@ -98,8 +98,8 @@ test('two phones, two sheets, offline logging, edit, delete, restore', async () 
     await p5.click('[data-a=open]'); await f5(0, 'x-unit').selectOption('m'); assert.equal(await f5(0, 's-d').inputValue(), '5000'); await p5.click('[data-a=e-save]');
     await p5.waitForFunction(() => !S.workouts[0].dirty && !S.newExercises.length); assert.equal(sheets.partner.rows('Sets')[0][9], 5000);
     assert.equal(sheets.partner.rows('Exercises').find(r => r[0] === 'Treadmill Run')[3], 'm'); await p5.waitForTimeout(3600); await shot(p5, 'synced');
-    sheets.partner.tabs.Sets.g[4][6] = 36; await p5.click('[data-a=sync]'); await p5.getByText('36 kg for 40 m').waitFor(); // edits in the sheet come back
-    sheets.partner.tabs.Sets.g[4][6] = 32; await p5.click('[data-a=sync]'); await p5.getByText('32 kg for 40 m').waitFor();
+    assert.equal(await p5.locator('[data-a=sync]').count(), 0);                       // nothing waiting, no button
+    for (const kg of [36, 32]) { sheets.partner.tabs.Sets.g[4][6] = kg; await nav(p5, 'Settings'); await p5.click('[data-a=sync]'); await nav(p5, 'History'); await p5.getByText(`${kg} kg for 40 m`).waitFor(); }
     assert.equal(await p5.locator('a.link').getAttribute('href'), 'https://docs.google.com/spreadsheets/d/test/edit'); await nav(p5, 'Settings'); assert.equal(await p5.evaluate(() => S.rest), 60); await p5.locator('h2', { hasText: 'Units' }).scrollIntoViewIfNeeded(); await p5.evaluate(() => scrollTo(0, 1e4)); await shot(p5, 'units');
     await p5.click('[data-k=distance][data-v=imperial]'); await p5.click('[data-k=time][data-v=sec]'); await nav(p5, 'History');
     for (const t of ['5468.1 yd in 1500 sec', '32 kg for 43.7 yd']) await p5.getByText(t).waitFor();

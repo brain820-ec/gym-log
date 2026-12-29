@@ -223,7 +223,7 @@ function syncStatus() {
   const count = !S.conn && !S.workouts.length ? 'Workouts will be saved on this phone only.' : w ? `${w} workout${w > 1 ? 's' : ''} on this phone only.` : n ? `${n} other change${n > 1 ? 's' : ''} on this phone only.` : 'Everything is in your Google Sheet.';
   const why = !S.conn ? 'No Google Sheet connected.' : syncing ? 'Syncing now…' : syncError ? 'The last sync failed. See Settings.' : n && !navigator.onLine ? 'You are offline. It will sync when you reconnect.'
     : S.lastSync ? `Last synced ${new Date(S.lastSync).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : 'Not synced yet.';
-  return `<div class="status ${S.conn && !n ? 'in' : ''}"><p><b>${count}</b><br><span class="mute">${esc(why)}</span></p>${!S.conn ? '<button data-a="tab" data-t="settings">Connect</button>' : `<button data-a="sync" ${syncing ? 'disabled' : ''}>Sync now</button>`}</div>`;
+  return `<div class="status ${S.conn && !n ? 'in' : ''}"><p><b>${count}</b><br><span class="mute">${esc(why)}</span></p>${!S.conn ? '<button data-a="tab" data-t="settings">Connect</button>' : n && !syncing ? '<button data-a="sync">Sync now</button>' : ''}</div>`;
 }
 const views = {
   workout() {
