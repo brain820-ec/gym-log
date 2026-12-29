@@ -107,6 +107,15 @@ test('two phones, two sheets, offline logging, edit, delete, restore', async () 
     await nav(p5, 'Settings'); await p5.click('[data-k=distance][data-v=metric]'); await p5.click('[data-k=time][data-v=min]');
     await nav(p5, 'Routines'); await p5.locator('[data-a=r-edit]').first().click(); await p5.click('[data-a=pick]'); await p5.fill('#find', 'rowing'); await p5.locator('[data-a=p-add]').first().click();
     await p5.locator('[data-f=r-dist]').fill('2000'); await p5.click('[data-a=r-save]'); await p5.getByText('Rowing Machine: 3 sets of 2000 m').waitFor();
+    const push = () => p5.locator('[data-a=r-edit]').first().click(), kind0 = p5.locator('[data-f=r-kind]').first(), squat = () => p5.evaluate(() => S.exercises.find(x => x.name === 'Bench Press').kind);
+    await push(); await kind0.selectOption('Time only'); assert.equal(await p5.locator('.item').first().locator('[data-f=time]').count(), 2);
+    await p5.click('[data-a=r-cancel]'); assert.equal(await squat(), 'Weight and reps');                                   // cancel undoes it
+    await push(); assert.equal(await kind0.inputValue(), 'Weight and reps'); await kind0.selectOption('Weight and distance');
+    await p5.locator('[data-f=r-unit]').first().selectOption('km'); await p5.locator('[data-f=r-dist]').first().fill('1.5'); await shot(p5, 'routine-kind');
+    await p5.click('[data-a=r-save]'); await p5.getByText('Bench Press: 3 sets of 1.5 km').waitFor(); assert.equal(await squat(), 'Weight and distance');
+    await p5.waitForFunction(() => !S.routinesRev && !S.newExercises.length); assert.deepEqual(sheets.partner.rows('Exercises').find(r => r[0] === 'Bench Press').slice(2, 4), ['Weight and distance', 'km']);
+    assert.equal(sheets.partner.rows('Routines')[0][5], 1500); assert.ok(await p5.evaluate(() => S.routines.every(r => r.items.every(x => !('kind' in x)))));
+    await nav(p5, 'Workout'); await p5.getByText('Push', { exact: true }).click(); assert.equal(await f5(0, 's-d').inputValue(), '1.5');
     await nav(p4, 'Routines'); await p4.locator('[data-a=r-edit]').nth(2).click(); await shot(p4, 'routine');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); srv.close(); }

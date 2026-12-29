@@ -83,3 +83,4 @@ dialog .list .mute{font:400 15px Barlow,system-ui,sans-serif;text-transform:none
 #toast.best::before{content:"";flex:none;width:54px;height:58px;background:url(gorilla-face.svg) center/contain no-repeat;filter:invert(calc(1 - var(--flip)))}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 label.kind select.du{flex:0 0 78px}
+.item label.kind{margin:2px 0 8px}

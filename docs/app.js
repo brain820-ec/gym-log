@@ -207,6 +207,12 @@ function targetText(i) {
   const t = aim === 'd' ? i.distance && `${showDistance(i.distance, u)} ${u}` : aim === 't' ? i.time && span(i.time) : i.reps && reps(i.reps);
   return `${i.sets} set${+i.sets === 1 ? '' : 's'}${t ? ' of ' + t : ''}`;
 }
+/** The menus for what an exercise tracks and, for distance, short or long units. */
+const tracksRow = (name, kind, unit, f, i) => `<label class="kind">Tracks ${kindSelect(kind, `data-f="${f}-kind" data-i="${i}" aria-label="What ${esc(name)} tracks"`)}${KINDS[kind].includes('d')
+  ? `<select class="du" data-f="${f}-unit" data-i="${i}" aria-label="Distance unit for ${esc(name)}">${['m', 'km'].map(u => `<option value="${u}" ${u === unit ? 'selected' : ''}>${shownUnit(u)}</option>`).join('')}</select>` : ''}</label>`;
+/** While a routine is being edited, each item carries its own copy of how it is measured. Saving applies it. */
+const draftItem = i => ({ ...i, kind: kindOf(i.name), unit: metricUnit(i.name, kindOf(i.name)) });
+const defaultTarget = kind => ({ reps: '', time: '', distance: '', ...{ r: { reps: 10 }, t: { time: 30 }, d: {} }[targetOf(kind)] });
 const choice = (title, key, options) => `<fieldset><legend>${title}</legend><div class="seg">${options.map(([v, n]) =>
   `<button data-a="choose" data-k="${key}" data-v="${v}" aria-pressed="${S[key] === v}">${n}</button>`).join('')}</div></fieldset>`;
 const views = {
@@ -230,10 +236,13 @@ const views = {
       <button class="pri wide" data-a="r-new">New routine</button>`;
     return `<h1>Edit routine</h1><label>Name<input data-f="r-name" value="${esc(r.name)}"></label>
       <div class="card">${r.items.map((x, i) => `<div class="item"><div class="row"><b class="grow">${esc(x.name)}</b><button class="txt bad" data-a="r-rm" data-i="${i}" aria-label="Remove ${esc(x.name)}">Remove</button></div>
-        <div class="fields">${field(x.sets, 'sets', 'Sets of ' + x.name, `data-f="r-sets" data-i="${i}"`)}${targetOf(kindOf(x.name)) === 'd'
-          ? field(showDistance(x.distance, unitOf(x.name, kindOf(x.name))), unitOf(x.name, kindOf(x.name)), 'Target distance for ' + x.name, `data-f="r-dist" data-i="${i}"`, 'decimal')
-          : targetOf(kindOf(x.name)) === 't' ? timeFields(x.time, 'Target time for ' + x.name, `data-f="time" data-k="routine" data-i="${i}"`)
-          : field(x.reps, 'reps', 'Target reps for ' + x.name, `data-f="r-reps" data-i="${i}"`)}</div></div>`).join('')}
+        ${tracksRow(x.name, x.kind, x.unit, 'r', i)}
+        <div class="fields">${field(x.sets, 'sets', 'Sets of ' + x.name, `data-f="r-sets" data-i="${i}"`)}${{
+          d: () => field(showDistance(x.distance, shownUnit(x.unit)), shownUnit(x.unit), 'Target distance for ' + x.name, `data-f="r-dist" data-i="${i}"`, 'decimal'),
+          t: () => timeFields(x.time, 'Target time for ' + x.name, `data-f="time" data-k="routine" data-i="${i}"`),
+          r: () => field(x.reps, 'reps', 'Target reps for ' + x.name, `data-f="r-reps" data-i="${i}"`)
+        }[targetOf(x.kind)]()}</div></div>`).join('')}
+      <p class="mute">Changing what an exercise tracks applies everywhere you use it, once you save.</p>
       <button class="wide" data-a="pick">Add exercise</button></div>
       <button class="pri wide" data-a="r-save">Save routine</button><button class="wide" data-a="r-cancel">Cancel</button>
       ${routineEdit.i >= 0 ? '<button class="txt bad wide" data-a="r-del">Delete routine</button>' : ''}`;
@@ -263,7 +272,7 @@ function editor(w, past) {
     ${w.exercises.map((x, i) => {
       const prev = previous(x.name, w, x.kind), has = m => KINDS[x.kind].includes(m), du = unitOf(x.name, x.kind); let n = 0;
       return `<section class="card"><div class="row"><h2 class="grow">${esc(x.name)}</h2><button class="txt bad" data-a="x-rm" data-i="${i}" aria-label="Remove ${esc(x.name)}">Remove</button></div>
-      <label class="kind">Tracks ${kindSelect(x.kind, `data-f="x-kind" data-i="${i}" aria-label="What ${esc(x.name)} tracks"`)}${has('d') ? `<select class="du" data-f="x-unit" data-i="${i}" aria-label="Distance unit for ${esc(x.name)}">${['m', 'km'].map(u => `<option value="${u}" ${shownUnit(u) === du ? 'selected' : ''}>${shownUnit(u)}</option>`).join('')}</select>` : ''}</label>
+      ${tracksRow(x.name, x.kind, metricUnit(x.name, x.kind), 'x', i)}
       ${prev.length ? `<p class="mute">Last time: ${esc(setsText(prev, x.kind, x.name))}</p>` : ''}
       ${x.sets.map((s, j) => { const l = s.type === 'Warm-up' ? 'W' : ++n, at = `data-i="${i}" data-j="${j}"`; return `<div class="set ${s.done ? 'done' : ''}">
         <button data-a="s-type" ${at} aria-label="Set ${l}, ${s.type}. Tap to change type">${l}</button>
@@ -296,7 +305,7 @@ function drawPicker() {
     hit.map(x => `<button data-a="p-add" data-n="${esc(x.name)}">${esc(x.name)} <span class="mute">${esc([x.group, x.kind].filter(Boolean).join(' · '))}</span></button>`).join('');
 }
 function choose(name) {
-  if (tab === 'routines') routineEdit.r.items.push({ name, sets: 3, reps: '', time: '', distance: '', ...{ r: { reps: 10 }, t: { time: 30 }, d: {} }[targetOf(kindOf(name))] });
+  if (tab === 'routines') routineEdit.r.items.push(draftItem({ name, sets: 3, ...defaultTarget(kindOf(name)) }));
   else { const w = current(); w.exercises.push(makeExercise(name, w)); }
   $('#picker').close();
 }
@@ -360,7 +369,7 @@ const act = {
     if (!confirm('Delete this workout from your phone and your sheet?')) return false;
     S.workouts = S.workouts.filter(w => w.id !== S.edit.id); S.deleted.push(S.edit.id); S.edit = null; toTop(); setTimeout(sync);
   },
-  'r-edit'(d) { routineEdit = { i: +d.i, r: clone(S.routines[d.i]) }; toTop(); },
+  'r-edit'(d) { const r = clone(S.routines[d.i]); r.items = r.items.map(draftItem); routineEdit = { i: +d.i, r }; toTop(); },
   'r-new'() { routineEdit = { i: -1, r: { name: '', items: [] } }; toTop(); },
   'r-rm'(d) { routineEdit.r.items.splice(d.i, 1); },
   'r-cancel'() { routineEdit = null; },
@@ -369,6 +378,10 @@ const act = {
     if (!r.name || !r.items.length) { toast('Add a name and at least one exercise'); return false; }
     if (S.routines.some((x, k) => k !== i && x.name === r.name)) { toast('You already have a routine with that name'); return false; }
     r.items.forEach(x => { x.sets = Math.min(20, Math.max(1, Math.round(x.sets) || 3)); });
+    r.items.forEach(x => {
+      if (x.kind !== kindOf(x.name) || (KINDS[x.kind].includes('d') && x.unit !== metricUnit(x.name, x.kind))) remember(x.name, { kind: x.kind, unit: KINDS[x.kind].includes('d') ? x.unit : '' });
+      delete x.kind; delete x.unit;
+    });
     if (i < 0) S.routines.push(r); else S.routines[i] = r;
     S.routinesRev++; routineEdit = null; toTop(); setTimeout(sync);
   },
@@ -402,6 +415,15 @@ function setKind(x, kind) {
   if (S.edit) return; // correcting an old workout does not change the exercise from now on
   remember(x.name, { kind });
 }
+/** The same exercise can appear twice in a routine, so every copy changes together. */
+function measureItem(name, change) {
+  routineEdit.r.items.filter(x => x.name === name).forEach(x => {
+    const aim = targetOf(x.kind); Object.assign(x, change);
+    if (!change.kind) return;
+    if (targetOf(x.kind) !== aim) Object.assign(x, defaultTarget(x.kind));
+    x.unit = metricUnit(name, x.kind);
+  });
+}
 /** Changes how an exercise is measured from now on, here and in the sheet. */
 function remember(name, change) {
   const e = { group: '', kind: 'Weight and reps', unit: '', ...S.exercises.find(y => y.name === name), name, ...change };
@@ -416,7 +438,8 @@ document.addEventListener('input', e => {
   const w = current(), v = t.value;
   if (f === 's-w') w.exercises[i].sets[j].w = readWeight(v);
   else if (f === 's-d') w.exercises[i].sets[j].d = readDistance(v, unitOf(w.exercises[i].name, w.exercises[i].kind));
-  else if (f === 'r-dist') { const x = routineEdit.r.items[i]; x.distance = readDistance(v, unitOf(x.name, kindOf(x.name))); }
+  else if (f === 'r-dist') { const x = routineEdit.r.items[i]; x.distance = readDistance(v, shownUnit(x.unit)); }
+  else if (f === 'r-kind' || f === 'r-unit') { measureItem(routineEdit.r.items[i].name, f === 'r-kind' ? { kind: v } : { unit: v }); return render(); }
   else if (f === 'x-unit') { remember(w.exercises[i].name, { unit: v }); save(); return render(); }
   else if (f === 's-r') w.exercises[i].sets[j].r = num(v);
   else if (f === 'time') {
