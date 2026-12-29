@@ -51,7 +51,7 @@ const groups = {
 };
 const rt = (name, ...items) => ({ name, items: items.map(([n, sets, reps]) => ({ name: n, sets, reps, time: '' })) });
 const fresh = () => ({
-  theme: 'auto', unit: 'kg', rest: 90, conn: '', lastSync: '', workouts: [], deleted: [], active: null, edit: null, newExercises: [], routinesRev: 0,
+  theme: 'dark', unit: 'kg', rest: 90, conn: '', lastSync: '', workouts: [], deleted: [], active: null, edit: null, newExercises: [], routinesRev: 0,
   exercises: Object.entries(groups).flatMap(([group, ns]) => ns.map(name => ({ name, group, kind: { Plank: 'Time only', 'Pull Up': 'Reps only' }[name] || 'Weight and reps' }))),
   routines: [
     rt('Push', ['Bench Press', 3, 8], ['Overhead Press', 3, 8], ['Lateral Raise', 3, 12], ['Tricep Pushdown', 3, 12]),
@@ -61,14 +61,14 @@ const fresh = () => ({
 
 let S = fresh();
 try { S = { ...S, ...JSON.parse(localStorage.getItem(STORE) || '{}') }; } catch { /* unreadable: start clean */ }
-let tab = 'workout', routineEdit = null, restEnd = 0, syncing = false, syncError = '', audio, wake, toastTimer;
+let tab = 'workout', routineEdit = null, restEnd = 0, restFull = 1, syncing = false, syncError = '', audio, wake, toastTimer;
 
 function save() {
   try { localStorage.setItem(STORE, JSON.stringify(S)); }
   catch { toast('This phone is out of storage. Your last change was not saved.'); }
 }
-function toast(m) {
-  $('#toast').textContent = m; $('#toast').classList.add('on');
+function toast(m, best) {
+  $('#toast').textContent = m; $('#toast').classList.toggle('best', !!best); $('#toast').classList.add('on');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('on'), 3500);
 }
 
@@ -164,14 +164,16 @@ function beep() {
 function startRest() {
   if (!+S.rest) return;
   try { audio = audio || new AudioContext(); audio.resume(); } catch { /* no sound available */ }
-  restEnd = Date.now() + S.rest * 1000; drawRest();
+  restFull = S.rest * 1000; restEnd = Date.now() + restFull; drawRest();
 }
 function drawRest() {
   const el = $('#rest'), left = Math.ceil((restEnd - Date.now()) / 1000);
   if (restEnd && left <= 0) { restEnd = 0; beep(); navigator.vibrate?.([200, 100, 200]); toast('Rest over. Next set!'); }
   if (!restEnd) { el.hidden = true; el.innerHTML = ''; return; }
-  if (el.hidden) { el.hidden = false; el.innerHTML = '<button data-a="rest" data-d="-15">−15s</button><b role="timer"></b><button data-a="rest" data-d="15">+15s</button><button data-a="rest" data-d="0">Skip</button>'; }
+  if (el.hidden) { el.hidden = false; el.innerHTML = '<div class="drain"></div><button data-a="rest" data-d="-15">−15s</button><b role="timer"></b><button data-a="rest" data-d="15">+15s</button><button data-a="rest" data-d="0">Skip</button>'; }
   el.querySelector('b').textContent = clock(left);
+  restFull = Math.max(restFull, restEnd - Date.now());
+  el.querySelector('.drain').style.transform = `scaleX(${(restEnd - Date.now()) / restFull})`;
 }
 setInterval(drawRest, 250);
 async function keepAwake() {
@@ -188,20 +190,20 @@ const views = {
   workout() {
     if (S.active) return editor(S.active, false);
     const last = newest()[0];
-    return `<header><img src="logo.svg" alt="">Gym Log</header><h1>Start a workout</h1><p class="mute">${last ? `Last: ${esc(last.name)}, ${niceDay(last.date)}` : 'Pick a routine or start empty.'}</p>
-      ${S.routines.map((r, i) => `<button class="card tap" data-a="start" data-i="${i}"><b>${esc(r.name)}</b><span class="mute">${esc(r.items.map(x => x.name).join(', '))}</span></button>`).join('')}
+    return `<header class="hero"><img src="gorilla.svg" alt=""><h1>Start a workout</h1></header><p class="mute">${last ? `Last: ${esc(last.name)}, ${niceDay(last.date)}` : 'Pick a routine or start empty.'}</p>
+      ${S.routines.map((r, i) => `<button class="tap" data-a="start" data-i="${i}"><b>${esc(r.name)}</b><span class="mute">${esc(r.items.map(x => x.name).join(', '))}</span></button>`).join('')}
       <button class="pri wide" data-a="start">Start empty workout</button>`;
   },
   history() {
     if (S.edit) return editor(S.edit, true);
     const list = newest();
-    return `<h1>History</h1>${list.length ? '' : '<p class="mute">Finished workouts appear here.</p>'}
-      ${list.map(w => `<button class="card tap" data-a="open" data-id="${esc(w.id)}"><b>${esc(w.name)}</b><span class="mute">${niceDay(w.date)}${w.dirty && S.conn ? ' · waiting to sync' : ''}</span>
+    return `<h1>History</h1>${list.length ? '' : '<div class="empty"><img src="gorilla-face.svg" alt=""><h2>Nothing logged yet</h2><p class="mute">Finished workouts appear here.</p></div>'}
+      ${list.map(w => `<button class="tap" data-a="open" data-id="${esc(w.id)}"><b>${esc(w.name)}</b><span class="mute">${niceDay(w.date)}${w.dirty && S.conn ? ' · waiting to sync' : ''}</span>
         ${w.exercises.map(x => `<br>${esc(x.name)} <span class="mute">${esc(setsText(x.sets, x.kind))}</span>`).join('')}</button>`).join('')}`;
   },
   routines() {
     const r = routineEdit && routineEdit.r;
-    if (!r) return `<h1>Routines</h1>${S.routines.map((x, i) => `<button class="card tap" data-a="r-edit" data-i="${i}"><b>${esc(x.name)}</b><span class="mute">${esc(x.items.map(y => `${y.name}: ${targetText(y)}`).join(', '))}</span></button>`).join('')}
+    if (!r) return `<h1>Routines</h1>${S.routines.map((x, i) => `<button class="tap" data-a="r-edit" data-i="${i}"><b>${esc(x.name)}</b><span class="mute">${esc(x.items.map(y => `${y.name}: ${targetText(y)}`).join(', '))}</span></button>`).join('')}
       <button class="pri wide" data-a="r-new">New routine</button>`;
     return `<h1>Edit routine</h1><label>Name<input data-f="r-name" value="${esc(r.name)}"></label>
       <div class="card">${r.items.map((x, i) => `<div class="item"><div class="row"><b class="grow">${esc(x.name)}</b><button class="txt bad" data-a="r-rm" data-i="${i}" aria-label="Remove ${esc(x.name)}">Remove</button></div>
@@ -247,9 +249,14 @@ function editor(w, past) {
     <button class="pri wide" data-a="${past ? 'e-save' : 'finish'}">${past ? 'Save changes' : 'Finish workout'}</button>
     ${past ? '<button class="wide" data-a="e-cancel">Cancel</button><button class="txt bad wide" data-a="e-del">Delete workout</button>' : '<button class="txt bad wide" data-a="discard">Discard workout</button>'}`;
 }
+const icon = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="${d}"/></svg>`;
+const icons = {
+  workout: icon('M2 9v6M6 5v14M18 5v14M22 9v6M6 12h12'), history: icon('M12 3a9 9 0 1 1-9 9M3 5v7h7M12 7v6h5'),
+  routines: icon('M4 4h16v16H4zM8 9h8M8 15h8'), settings: icon('M3 7h9M18 7h3M12 3.5h6v7h-6zM3 17h3M12 17h9M6 13.5h6v7H6z')
+};
 function render() {
   $('#main').innerHTML = views[tab]();
-  $('#nav').innerHTML = ['workout', 'history', 'routines', 'settings'].map(t => `<button data-a="tab" data-t="${t}" ${t === tab ? 'aria-current="page"' : ''}>${t[0].toUpperCase() + t.slice(1)}</button>`).join('');
+  $('#nav').innerHTML = ['workout', 'history', 'routines', 'settings'].map(t => `<button data-a="tab" data-t="${t}" ${t === tab ? 'aria-current="page"' : ''}>${icons[t]}${t[0].toUpperCase() + t.slice(1)}</button>`).join('');
 }
 function openPicker() {
   $('#picker').innerHTML = '<div class="row"><input class="grow" id="find" placeholder="Search or type a new exercise" aria-label="Search exercises"><button data-a="p-close">Close</button></div><div class="list"></div>';
@@ -297,7 +304,7 @@ const act = {
       const past = S.workouts.concat(w).flatMap(o => o.exercises).filter(o => o.name === x.name && o.kind === x.kind).flatMap(o => o.sets).filter(o => o.done && o.type !== 'Warm-up');
       const score = o => ({ 'Weight and reps': () => oneRep(o), 'Reps only': () => +o.r, 'Time only': () => +o.t,
         'Weight and time': () => +o.w >= +s.w ? +o.t : 0 })[x.kind](); // only compare with equal or heavier holds
-      if (s.type !== 'Warm-up' && past.length && score(s) > Math.max(...past.map(score))) toast(`New best for ${x.name}!`);
+      if (s.type !== 'Warm-up' && past.length && score(s) > Math.max(...past.map(score))) toast(`New best: ${x.name}. Beast.`, true);
       startRest();
     }
     s.done = true;

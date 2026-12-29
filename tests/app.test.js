@@ -1,7 +1,7 @@
 // Drives the real app in a phone-sized browser against the fake sheet.
 const { chromium, devices } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
 const test = require('node:test'), assert = require('node:assert'), fake = require('./fake-google');
-const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', svg: 'image/svg+xml', webmanifest: 'application/manifest+json' };
+const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', svg: 'image/svg+xml', webmanifest: 'application/manifest+json', woff2: 'font/woff2' };
 const SHOTS = process.env.SHOTS;
 test('two phones, two sheets, offline logging, edit, delete, restore', async () => {
   const srv = http.createServer((q, r) => { const f = path.join(__dirname, '../docs', q.url === '/' ? 'index.html' : q.url.split('?')[0]);
@@ -50,11 +50,19 @@ test('two phones, two sheets, offline logging, edit, delete, restore', async () 
     await nav(p, 'Routines'); await p.click('[data-a=r-new]'); await p.fill('[data-f=r-name]', 'Quick'); await p.click('[data-a=pick]'); await p.locator('[data-a=p-add]').first().click();
     await p.click('[data-a=r-save]'); await p.waitForFunction(() => !JSON.parse(localStorage.gymlog3).routinesRev);
     assert.ok(sheets.me.rows('Routines').some(r => r[0] === 'Quick'));
-    const bg = () => p.evaluate(() => getComputedStyle(document.body).backgroundColor), DARK = 'rgb(18, 21, 18)', LIGHT = 'rgb(244, 245, 242)';
+    const bg = () => p.evaluate(() => getComputedStyle(document.body).backgroundColor), DARK = 'rgb(0, 0, 0)', LIGHT = 'rgb(255, 255, 255)';
     await nav(p, 'Settings'); await p.click('[data-a=theme][data-t=dark]'); assert.equal(await bg(), DARK); await shot(p, 'dark-settings');
     await p.reload(); assert.equal(await bg(), DARK); await p.waitForFunction(() => document.querySelector('header img').naturalWidth > 0); await shot(p, 'dark-start');
     await p.emulateMedia({ colorScheme: 'dark' }); await nav(p, 'Settings'); await p.click('[data-a=theme][data-t=light]'); assert.equal(await bg(), LIGHT);
     await p.click('[data-a=theme][data-t=auto]'); assert.equal(await bg(), DARK); await p.emulateMedia({ colorScheme: 'light' }); assert.equal(await bg(), LIGHT);
+    await nav(p, 'History'); await shot(p, 'empty-light'); await nav(p, 'Workout'); await shot(p, 'start-light');
+    assert.ok(await p.evaluate(() => document.fonts.ready.then(() => document.fonts.check('700 20px "Barlow Condensed"'))));
+    for (const width of [320, 375, 390, 430]) {                               // nothing runs off the side
+      await p.setViewportSize({ width, height: 700 });
+      for (const t of ['Workout', 'History', 'Routines', 'Settings']) { await nav(p, t);
+        assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('main *, nav *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1 || (e.matches('h1,button') && e.scrollWidth > e.clientWidth + 1)).map(e => e.outerHTML.slice(0, 80))), [], `${t} at ${width}px`); }
+      if (width === 320) { await nav(p, 'Workout'); await shot(p, 'small'); }
+    }
     const p4 = await phone(); await connect(p4, 'other'); await nav(p4, 'Workout'); await p4.getByText('Start empty workout').click();
     const add = async (find, kind) => { await p4.click('[data-a=pick]'); await p4.fill('#find', find); await p4.locator(kind ? `[data-kind="${kind}"]` : '[data-a=p-add]').first().click(); };
     const card = n => p4.locator('section.card').nth(n), first = (n, f) => card(n).locator(`[data-f=${f}]`).first(), tick = n => card(n).locator('.tick').first().click();
@@ -74,6 +82,10 @@ test('two phones, two sheets, offline logging, edit, delete, restore', async () 
     assert.equal(await first(0, 's-w').inputValue(), '135'); await card(1).locator('[data-f=x-kind]').selectOption('Time only'); assert.equal(await card(1).locator('[data-f=time]').count(), 6);
     await p4.click('[data-a=finish]'); await p4.waitForFunction(() => JSON.parse(localStorage.gymlog3).workouts.every(w => !w.dirty));
     assert.equal(sheets.other.rows('Sets')[4][6], 61.235); assert.equal(sheets.other.rows('Exercises').find(r => r[0] === 'Romanian Deadlift')[2], 'Time only');
+    await nav(p4, 'Workout'); await p4.getByText('Legs', { exact: true }).click(); await first(0, 's-w').fill('225'); await tick(0);
+    await p4.getByText('New best: Squat').waitFor(); await p4.waitForTimeout(350); await shot(p4, 'best');
+    if (SHOTS) { await p4.evaluate(() => { restEnd = Date.now() + 40000; }); await p4.waitForTimeout(3600); await shot(p4, 'rest-mid'); await p4.click('[data-a=pick]'); await shot(p4, 'picker'); await p4.click('[data-a=p-close]'); }
+    await p4.click('[data-a=discard]');
     await nav(p4, 'Routines'); await p4.locator('[data-a=r-edit]').nth(2).click(); await shot(p4, 'routine');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); srv.close(); }
