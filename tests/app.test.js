@@ -1,7 +1,7 @@
 // Drives the real app in a phone-sized browser against the fake sheet.
 const { chromium, devices } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
 const test = require('node:test'), assert = require('node:assert'), fake = require('./fake-google');
-const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json' };
+const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', svg: 'image/svg+xml', webmanifest: 'application/manifest+json' };
 const SHOTS = process.env.SHOTS;
 test('two phones, two sheets, offline logging, edit, delete, restore', async () => {
   const srv = http.createServer((q, r) => { const f = path.join(__dirname, '../docs', q.url === '/' ? 'index.html' : q.url.split('?')[0]);
@@ -53,6 +53,11 @@ test('two phones, two sheets, offline logging, edit, delete, restore', async () 
     await nav(p, 'Routines'); await p.click('[data-a=r-new]'); await p.fill('[data-f=r-name]', 'Quick'); await p.click('[data-a=pick]'); await p.locator('[data-a=p-add]').first().click();
     await p.click('[data-a=r-save]'); await p.waitForFunction(() => !JSON.parse(localStorage.gymlog).routinesRev);
     assert.ok(sheets.me.rows('Routines').some(r => r[0] === 'Quick'));
+    const bg = () => p.evaluate(() => getComputedStyle(document.body).backgroundColor), DARK = 'rgb(18, 21, 18)', LIGHT = 'rgb(244, 245, 242)';
+    await nav(p, 'Settings'); await p.click('[data-a=theme][data-t=dark]'); assert.equal(await bg(), DARK); await shot(p, 'dark-settings');
+    await p.reload(); assert.equal(await bg(), DARK); await p.waitForFunction(() => document.querySelector('header img').naturalWidth > 0); await shot(p, 'dark-start');
+    await p.emulateMedia({ colorScheme: 'dark' }); await nav(p, 'Settings'); await p.click('[data-a=theme][data-t=light]'); assert.equal(await bg(), LIGHT);
+    await p.click('[data-a=theme][data-t=auto]'); assert.equal(await bg(), DARK); await p.emulateMedia({ colorScheme: 'light' }); assert.equal(await bg(), LIGHT);
     const p4 = await phone(); await connect(p4, 'old'); await nav(p4, 'Workout'); await p4.getByText('Start empty workout').click();
     await p4.click('[data-a=pick]'); await p4.fill('#find', 'plank'); await p4.locator('[data-a=p-add]').click();
     await p4.locator('[data-f=s-t]').first().fill('1:30'); await p4.locator('.tick').first().click(); await shot(p4, 'timed');

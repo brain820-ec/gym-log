@@ -23,7 +23,7 @@ const groups = {
 };
 const rt = (name, ...items) => ({ name, items: items.map(([n, sets, reps]) => ({ name: n, sets, reps })) });
 const fresh = () => ({
-  v: 2, sheetVersion: 0, unit: 'kg', rest: 90, conn: '', lastSync: '', workouts: [], deleted: [], active: null, edit: null, newExercises: [], routinesRev: 0,
+  v: 2, theme: 'auto', sheetVersion: 0, unit: 'kg', rest: 90, conn: '', lastSync: '', workouts: [], deleted: [], active: null, edit: null, newExercises: [], routinesRev: 0,
   exercises: Object.entries(groups).flatMap(([group, ns]) => ns.map(name => ({ name, group, timed: name === 'Plank' }))),
   routines: [
     rt('Push', ['Bench Press', 3, 8], ['Overhead Press', 3, 8], ['Lateral Raise', 3, 12], ['Tricep Pushdown', 3, 12]),
@@ -167,7 +167,7 @@ const views = {
   workout() {
     if (S.active) return editor(S.active, false);
     const last = newest()[0];
-    return `<h1>Start a workout</h1><p class="mute">${last ? `Last: ${esc(last.name)}, ${niceDay(last.date)}` : 'Pick a routine or start empty.'}</p>
+    return `<header><img src="logo.svg" alt="">Gym Log</header><h1>Start a workout</h1><p class="mute">${last ? `Last: ${esc(last.name)}, ${niceDay(last.date)}` : 'Pick a routine or start empty.'}</p>
       ${S.routines.map((r, i) => `<button class="card tap" data-a="start" data-i="${i}"><b>${esc(r.name)}</b><span class="mute">${esc(r.items.map(x => x.name).join(', '))}</span></button>`).join('')}
       <button class="pri wide" data-a="start">Start empty workout</button>`;
   },
@@ -199,6 +199,7 @@ const views = {
       <button class="pri wide" data-a="connect">${S.conn ? 'Update connection' : 'Connect'}</button>
       ${S.conn ? `<button class="wide" data-a="sync" ${syncing ? 'disabled' : ''}>Sync now</button>` : ''}</div>
       <div class="card"><h2>Preferences</h2>
+      <fieldset><legend>Appearance</legend><div class="seg">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([t, n]) => `<button data-a="theme" data-t="${t}" aria-pressed="${S.theme === t}">${n}</button>`).join('')}</div></fieldset>
       <label>Weight unit<select data-f="unit">${['kg', 'lb'].map(u => `<option ${S.unit === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
       <label>Rest between sets, in seconds (0 turns it off)<input inputmode="numeric" data-f="rest" value="${esc(S.rest)}"></label></div>
       <button class="txt bad wide" data-a="erase">Erase this phone's data</button>`;
@@ -324,11 +325,12 @@ const act = {
     }
     S.conn = c; S.sheetVersion = 0; navigator.storage?.persist?.(); setTimeout(() => sync(true));
   },
+  theme(d) { S.theme = d.t; applyTheme(d.t); },
   sync() { sync(true); return false; },
   erase() {
     const n = pending();
     if (!confirm(`Erase everything on this phone? ${n ? `${n} change(s) NOT yet in a sheet will be lost.` : 'Your Google Sheet is not affected.'}`)) return false;
-    S = fresh(); routineEdit = null; restEnd = 0; syncError = ''; keepAwake();
+    S = { ...fresh(), theme: S.theme }; routineEdit = null; restEnd = 0; syncError = ''; keepAwake();
   },
   rest(d) { restEnd = +d.d ? restEnd + d.d * 1000 : 0; drawRest(); return false; }
 };

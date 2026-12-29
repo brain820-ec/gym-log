@@ -30,6 +30,7 @@ Any other static HTTPS host works too: upload the contents of `docs`.
 
 - Choose kg or lb before your first workout. Changing it later does not convert old entries.
 - Exercises can be measured in reps or time. Plank is timed already; use **Measure in time instead** under any exercise in a workout, or type `Time` in the Exercises tab. Enter seconds, or minutes and seconds such as 1:30.
+- **Settings > Appearance** switches between light, dark and automatic (follows the phone).
 - The **Progress** tab has charts and personal records. Pick the exercise in the yellow cell.
 - You can edit the Sets, Exercises and Routines tabs directly. Changes reach the phone at the next sync. Leave the grey columns alone, and put your own calculations in a separate tab.
 - Deleting rows from Sets also removes them from the phone at the next sync. Use the sheet's version history to undo a mistake.
