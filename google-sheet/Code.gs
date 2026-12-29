@@ -6,14 +6,15 @@
  */
 
 // What an exercise can track, and which measurements that uses. The app uses the same names.
-var KINDS = { 'Weight and reps': ['w', 'r'], 'Reps only': ['r'], 'Time only': ['t'], 'Weight and time': ['w', 't'] };
-var FORMAT = 3;
+var KINDS = { 'Weight and reps': ['w', 'r'], 'Reps only': ['r'], 'Time only': ['t'], 'Weight and time': ['w', 't'],
+  'Distance and time': ['d', 't'], 'Distance only': ['d'], 'Weight and distance': ['w', 'd'] };
+var FORMAT = 4;
 
-// Every measurement has its own column with its unit in the heading. Weights are always kg; the app converts for lb.
-var SETS_HEAD = ['Date', 'Workout', 'Exercise', 'Tracks', 'Set', 'Set type', 'Weight (kg)', 'Reps', 'Time (seconds)', 'Notes',
+// Every measurement has its own column with its unit in the heading. Always kg, seconds and metres; the app converts.
+var SETS_HEAD = ['Date', 'Workout', 'Exercise', 'Tracks', 'Set', 'Set type', 'Weight (kg)', 'Reps', 'Time (seconds)', 'Distance (m)', 'Notes',
   'Est. 1RM (kg)', 'Volume (kg)', 'Week starting', 'Started', 'Finished', 'Workout ID', 'Set ID'];
-var EX_HEAD = ['Exercise', 'Muscle group', 'Tracks'];
-var RT_HEAD = ['Routine', 'Exercise', 'Sets', 'Target reps', 'Target time (seconds)'];
+var EX_HEAD = ['Exercise', 'Muscle group', 'Tracks', 'Distance unit']; // m for short distances, km for long ones
+var RT_HEAD = ['Routine', 'Exercise', 'Sets', 'Target reps', 'Target time (seconds)', 'Target distance (m)'];
 
 var SEED_EX = [
   ['Bench Press', 'Chest'], ['Incline Dumbbell Press', 'Chest'], ['Cable Fly', 'Chest'],
@@ -21,22 +22,48 @@ var SEED_EX = [
   ['Pull Up', 'Back', 'Reps only'], ['Lat Pulldown', 'Back'], ['Barbell Row', 'Back'], ['Seated Cable Row', 'Back'],
   ['Deadlift', 'Back'], ['Squat', 'Legs'], ['Leg Press', 'Legs'], ['Romanian Deadlift', 'Legs'],
   ['Leg Curl', 'Legs'], ['Leg Extension', 'Legs'], ['Hip Thrust', 'Legs'], ['Calf Raise', 'Legs'],
-  ['Bicep Curl', 'Arms'], ['Tricep Pushdown', 'Arms'], ['Plank', 'Core', 'Time only'], ['Cable Crunch', 'Core']
-].map(function (r) { return [r[0], r[1], r[2] || 'Weight and reps']; });
+  ['Bicep Curl', 'Arms'], ['Tricep Pushdown', 'Arms'], ['Plank', 'Core', 'Time only'], ['Cable Crunch', 'Core'],
+  ['Treadmill Run', 'Cardio', 'Distance and time', 'km'], ['Exercise Bike', 'Cardio', 'Distance and time', 'km'],
+  ['Rowing Machine', 'Cardio', 'Distance and time', 'm'], ['Farmers Carry', 'Full body', 'Weight and distance', 'm']
+].map(function (r) { return [r[0], r[1], r[2] || 'Weight and reps', r[3] || '']; });
 var SEED_RT = [
   ['Push', 'Bench Press', 3, 8], ['Push', 'Overhead Press', 3, 8], ['Push', 'Lateral Raise', 3, 12], ['Push', 'Tricep Pushdown', 3, 12],
   ['Pull', 'Lat Pulldown', 3, 10], ['Pull', 'Barbell Row', 3, 8], ['Pull', 'Face Pull', 3, 15], ['Pull', 'Bicep Curl', 3, 12],
   ['Legs', 'Squat', 3, 8], ['Legs', 'Romanian Deadlift', 3, 10], ['Legs', 'Leg Curl', 3, 12], ['Legs', 'Calf Raise', 3, 15]
-].map(function (r) { return r.concat(''); });
+].map(function (r) { return r.concat('', ''); });
 
 /** Run once. Safe to run again: it only creates what is missing. */
 function setup() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
+  upgrade_(ss);
   makeTab_(ss, 'Sets', SETS_HEAD, []);
   makeTab_(ss, 'Exercises', EX_HEAD, SEED_EX);
   makeTab_(ss, 'Routines', RT_HEAD, SEED_RT);
   makeProgress_(ss);
   makeSetupTab_(ss);
+}
+
+function exerciseMenus_(sh) {
+  sh.getRange('C2:C').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(Object.keys(KINDS), true).build());
+  sh.getRange('D2:D').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['m', 'km'], true).build());
+}
+
+/** Adds the distance columns to a sheet made before they existed. Nothing already logged is changed. */
+function upgrade_(ss) {
+  var sets = ss.getSheetByName('Sets'), exs = ss.getSheetByName('Exercises'), rts = ss.getSheetByName('Routines'), prog = ss.getSheetByName('Progress');
+  var before = SETS_HEAD.filter(function (h) { return h !== 'Distance (m)'; });
+  if (!sets || !exs || !rts || sets.getRange(1, 1, 1, before.length).getValues()[0].join('|') !== before.join('|')) return;
+  if (exs.getRange(1, 4, 1, 1).getValues()[0][0] === '') {
+    exs.getRange(1, 4, 1, 1).setValues([['Distance unit']]).setFontWeight('bold');
+    exerciseMenus_(exs);
+    var have = body_(exs, 1).map(function (r) { return str_(r[0]).toLowerCase(); });
+    var add = SEED_EX.filter(function (r) { return r[3] && have.indexOf(r[0].toLowerCase()) < 0; });
+    if (add.length) exs.getRange(exs.getLastRow() + 1, 1, add.length, 4).setValues(add);
+  }
+  if (rts.getRange(1, 6, 1, 1).getValues()[0][0] === '') rts.getRange(1, 6, 1, 1).setValues([['Target distance (m)']]).setFontWeight('bold');
+  if (prog) progressTables_(prog);
+  sets.insertColumnAfter(9); // last, so an upgrade that stops part-way is tried again
+  sets.getRange(1, 10, 1, 1).setValues([['Distance (m)']]).setFontWeight('bold');
 }
 
 function makeTab_(ss, name, head, rows) {
@@ -48,11 +75,11 @@ function makeTab_(ss, name, head, rows) {
   if (rows.length) sh.getRange(2, 1, rows.length, head.length).setValues(rows);
   if (name === 'Sets') {
     sh.getRange('A2:A').setNumberFormat('yyyy-mm-dd');
-    sh.getRange('M2:M').setNumberFormat('yyyy-mm-dd');
-    sh.getRange('K1:Q').setFontColor('#888888');
+    sh.getRange('N2:N').setNumberFormat('yyyy-mm-dd');
+    sh.getRange('L1:R').setFontColor('#888888');
   }
   if (name === 'Exercises') {
-    sh.getRange('C2:C').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(Object.keys(KINDS), true).build());
+    exerciseMenus_(sh);
   }
   return sh;
 }
@@ -86,25 +113,33 @@ function makeProgress_(ss) {
     .requireValueInRange(ss.getSheetByName('Exercises').getRange('A2:A'), true).build());
   sh.getRange('B2').setFormula('=IFERROR(VLOOKUP(B1,Exercises!A:C,3,FALSE),"")');
   sh.getRange('C1').setValue('Pick an exercise in the yellow cell');
+  progressTables_(sh);
+  sh.insertChart(sh.newChart().asLineChart().addRange(sh.getRange('A4:B500')).setNumHeaders(1)
+    .setTitle('Progress for the chosen exercise').setPosition(4, 19, 0, 0).build());
+  sh.insertChart(sh.newChart().asColumnChart().addRange(sh.getRange('G4:H500')).setNumHeaders(1)
+    .setTitle('Weekly volume (kg), all exercises').setPosition(23, 19, 0, 0).build());
+}
+
+function progressTables_(sh) {
 
   // The table and chart show only what the chosen exercise tracks. Column B is always its main measure.
   var end = ' where F = \'Working\' and D = \'"&B2&"\' and C = """&B1&""" group by A order by A label A \'Date\', ';
   var pick = {
-    'Weight and reps': "select A, max(K), max(G), max(H), sum(L)" + end + "max(K) 'Est. 1RM (kg)', max(G) 'Heaviest (kg)', max(H) 'Most reps', sum(L) 'Volume (kg)'",
+    'Weight and reps': "select A, max(L), max(G), max(H), sum(M)" + end + "max(L) 'Est. 1RM (kg)', max(G) 'Heaviest (kg)', max(H) 'Most reps', sum(M) 'Volume (kg)'",
     'Reps only': "select A, max(H), sum(H)" + end + "max(H) 'Most reps', sum(H) 'Total reps'",
     'Time only': "select A, max(I), sum(I)" + end + "max(I) 'Longest (seconds)', sum(I) 'Total (seconds)'",
-    'Weight and time': "select A, max(G), max(I)" + end + "max(G) 'Heaviest (kg)', max(I) 'Longest (seconds)'"
+    'Weight and time': "select A, max(G), max(I)" + end + "max(G) 'Heaviest (kg)', max(I) 'Longest (seconds)'",
+    'Distance and time': "select A, sum(J), sum(I), max(J)" + end + "sum(J) 'Total distance (m)', sum(I) 'Total time (seconds)', max(J) 'Furthest (m)'",
+    'Distance only': "select A, sum(J), max(J)" + end + "sum(J) 'Total distance (m)', max(J) 'Furthest (m)'",
+    'Weight and distance': "select A, max(G), max(J)" + end + "max(G) 'Heaviest (kg)', max(J) 'Furthest (m)'"
   };
   var ifs = Object.keys(pick).map(function (k) { return 'B2="' + k + '","' + pick[k] + '"'; }).join(',');
-  sh.getRange('A4').setFormula('=IFERROR(QUERY(Sets!A:Q,IFS(' + ifs + '),1),"No sets yet")');
-  sh.getRange('G4').setFormula('=IFERROR(QUERY(Sets!A:Q,"select M, sum(L), count(C) where F = \'Working\' group by M order by M label M \'Week starting\', sum(L) \'Volume (kg)\', count(C) \'Sets\'",1),"No sets yet")');
-  sh.getRange('K4').setFormula('=IFERROR(QUERY(Sets!A:Q,"select C, max(G), max(K), max(H), max(I), max(A) where F = \'Working\' group by C order by C label C \'Personal records\', max(G) \'Heaviest (kg)\', max(K) \'Best est. 1RM (kg)\', max(H) \'Most reps\', max(I) \'Longest (seconds)\', max(A) \'Last done\'",1),"No sets yet")');
-  ['A5:A', 'G5:G', 'P5:P'].forEach(function (r) { sh.getRange(r).setNumberFormat('yyyy-mm-dd'); });
-  sh.getRange('A4:P4').setFontWeight('bold');
-  sh.insertChart(sh.newChart().asLineChart().addRange(sh.getRange('A4:B500')).setNumHeaders(1)
-    .setTitle('Progress for the chosen exercise').setPosition(4, 18, 0, 0).build());
-  sh.insertChart(sh.newChart().asColumnChart().addRange(sh.getRange('G4:H500')).setNumHeaders(1)
-    .setTitle('Weekly volume (kg), all exercises').setPosition(23, 18, 0, 0).build());
+  sh.getRange('A4').setFormula('=IFERROR(QUERY(Sets!A:R,IFS(' + ifs + '),1),"No sets yet")');
+  sh.getRange('G4').setFormula('=IFERROR(QUERY(Sets!A:R,"select N, sum(M), count(C) where F = \'Working\' group by N order by N label N \'Week starting\', sum(M) \'Volume (kg)\', count(C) \'Sets\'",1),"No sets yet")');
+  sh.getRange('K4').setFormula('=IFERROR(QUERY(Sets!A:R,"select C, max(G), max(L), max(H), max(I), max(J), max(A) where F = \'Working\' group by C order by C label C \'Personal records\', max(G) \'Heaviest (kg)\', max(L) \'Best est. 1RM (kg)\', max(H) \'Most reps\', max(I) \'Longest (seconds)\', max(J) \'Furthest (m)\', max(A) \'Last done\'",1),"No sets yet")');
+  sh.getRange('P5:P').setNumberFormat('0');
+  ['A5:A', 'G5:G', 'Q5:Q'].forEach(function (r) { sh.getRange(r).setNumberFormat('yyyy-mm-dd'); });
+  sh.getRange('A4:Q4').setFontWeight('bold');
 }
 
 function doGet() { return json_({ ok: true, message: 'Gym Log is running. Paste the code from the Setup tab into the app.' }); }
@@ -133,6 +168,7 @@ function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).se
 function sync_(req) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var tz = ss.getSpreadsheetTimeZone();
+  upgrade_(ss);
   var sets = tab_(ss, 'Sets', SETS_HEAD), exs = tab_(ss, 'Exercises', EX_HEAD), rts = tab_(ss, 'Routines', RT_HEAD);
 
   var log = readSets_(sets, tz);
@@ -146,27 +182,28 @@ function sync_(req) {
   });
   if (log.stale || workouts.length !== log.workouts.length || incoming.length) writeSets_(sets, workouts, log.extras);
 
-  var exRows = body_(exs, 3).filter(function (r) { return str_(r[0]); });
+  var exRows = body_(exs, 4).filter(function (r) { return str_(r[0]); });
   var known = {};
   exRows.forEach(function (r) { known[str_(r[0]).toLowerCase()] = true; });
   var add = (req.newExercises || []).filter(function (x) {
     var k = String(x.name).toLowerCase();
     if (known[k]) return false;
     return (known[k] = true);
-  }).map(function (x) { return [x.name, x.group || '', kind_(x.kind)]; });
+  }).map(function (x) { return [x.name, x.group || '', kind_(x.kind), dist_(x.unit)]; });
   var changed = {};
-  (req.newExercises || []).forEach(function (x) { changed['$' + String(x.name).toLowerCase()] = kind_(x.kind); });
-  exRows.forEach(function (r) { r[2] = changed['$' + str_(r[0]).toLowerCase()] || r[2]; });
-  body_(exs, 3).forEach(function (r, i) {
-    var k = changed['$' + str_(r[0]).toLowerCase()];
-    if (k && k !== r[2]) exs.getRange(i + 2, 3, 1, 1).setValues([[k]]);
+  (req.newExercises || []).forEach(function (x) { changed['$' + String(x.name).toLowerCase()] = [kind_(x.kind), dist_(x.unit)]; });
+  var apply = function (r) { return changed['$' + str_(r[0]).toLowerCase()] || [r[2], r[3]]; };
+  body_(exs, 4).forEach(function (r, i) {
+    var to = apply(r);
+    if (to[0] !== r[2] || to[1] !== r[3]) exs.getRange(i + 2, 3, 1, 2).setValues([to]);
   });
-  if (add.length) exs.getRange(exs.getLastRow() + 1, 1, add.length, 3).setValues(add.map(safe_));
+  exRows.forEach(function (r) { var to = apply(r); r[2] = to[0]; r[3] = to[1]; });
+  if (add.length) exs.getRange(exs.getLastRow() + 1, 1, add.length, 4).setValues(add.map(safe_));
 
   if (req.routines) {
     var rows = [];
     req.routines.forEach(function (r) {
-      r.items.forEach(function (i) { rows.push([r.name, i.name, num_(i.sets), num_(i.reps), num_(i.time)]); });
+      r.items.forEach(function (i) { rows.push([r.name, i.name, num_(i.sets), num_(i.reps), num_(i.time), num_(i.distance)]); });
     });
     replace_(rts, rows.map(safe_), RT_HEAD.length);
   }
@@ -176,12 +213,12 @@ function sync_(req) {
     var n = str_(r[0]), x = str_(r[1]);
     if (!n || !x) return;
     if (!byName['$' + n]) routines.push(byName['$' + n] = { name: n, items: [] });
-    byName['$' + n].items.push({ name: x, sets: Number(r[2]) || 3, reps: Number(r[3]) || '', time: Number(r[4]) || '' });
+    byName['$' + n].items.push({ name: x, sets: Number(r[2]) || 3, reps: Number(r[3]) || '', time: Number(r[4]) || '', distance: Number(r[5]) || '' });
   });
 
   return {
     ok: true, format: FORMAT, workouts: workouts, routines: routines,
-    exercises: exRows.concat(add).map(function (r) { return { name: str_(r[0]), group: str_(r[1]), kind: kind_(r[2]) }; })
+    exercises: exRows.concat(add).map(function (r) { return { name: str_(r[0]), group: str_(r[1]), kind: kind_(r[2]), unit: dist_(r[3]) }; })
   };
 }
 
@@ -189,11 +226,11 @@ function readSets_(sh, tz) {
   var out = [], byId = {}, manual = {}, extras = [], seen = {}, stale = false;
   body_(sh, SETS_HEAD.length).forEach(function (r) {
     if (r.every(function (c) { return c === ''; })) return;
-    var date = day_(r[0], tz), ex = str_(r[2]), kind = tracks_(str_(r[3]), r[6], r[7], r[8]);
+    var date = day_(r[0], tz), ex = str_(r[2]), kind = tracks_(str_(r[3]), { w: r[6], r: r[7], t: r[8], d: r[9] });
     // Never drop a row we cannot read: keep it, untouched, at the bottom of the tab.
     if (!date || !ex || !kind) { extras.push(r); return; }
     if (kind !== r[3]) stale = true;
-    var name = str_(r[1]) || 'Workout', id = str_(r[15]);
+    var name = str_(r[1]) || 'Workout', id = str_(r[16]);
     if (!id) { // typed straight into the sheet
       stale = true;
       var k = date + '|' + name;
@@ -201,32 +238,33 @@ function readSets_(sh, tz) {
     }
     var w = byId['$' + id];
     if (!w) {
-      var started = str_(r[13]) || date + 'T12:00:00.000Z';
-      w = byId['$' + id] = { id: id, name: name, date: date, startedAt: started, endedAt: str_(r[14]) || started, exercises: [] };
+      var started = str_(r[14]) || date + 'T12:00:00.000Z';
+      w = byId['$' + id] = { id: id, name: name, date: date, startedAt: started, endedAt: str_(r[15]) || started, exercises: [] };
       out.push(w);
     }
     var last = w.exercises[w.exercises.length - 1];
     if (!last || last.name !== ex || last.kind !== kind) w.exercises.push(last = { name: ex, kind: kind, notes: '', sets: [] });
-    if (!last.notes) last.notes = str_(r[9]);
-    var sid = str_(r[16]);
+    if (!last.notes) last.notes = str_(r[10]);
+    var sid = str_(r[17]);
     if (!sid || seen[sid]) { sid = Utilities.getUuid(); stale = true; }
     seen[sid] = true;
-    var s = { id: sid, type: str_(r[5]) === 'Warm-up' ? 'Warm-up' : 'Working', done: true }, cell = { w: r[6], r: r[7], t: r[8] };
+    var s = { id: sid, type: str_(r[5]) === 'Warm-up' ? 'Warm-up' : 'Working', done: true }, cell = { w: r[6], r: r[7], t: r[8], d: r[9] };
     KINDS[kind].forEach(function (m) { s[m] = cell[m]; });
     last.sets.push(s);
     var d = derived_(s, kind, date);
-    if (d[0] !== r[10] || d[1] !== r[11] || d[2] !== day_(r[12], tz)) stale = true; // edited by hand
+    if (d[0] !== r[11] || d[1] !== r[12] || d[2] !== day_(r[13], tz)) stale = true; // edited by hand
   });
   return { workouts: out, extras: extras, stale: stale };
 }
 
 /** What a row tracks. Uses the Tracks column if it fits the numbers present, otherwise works it out from them. */
-function tracks_(kind, w, r, t) {
-  var has = { w: w !== '', r: r !== '', t: t !== '' };
-  if ([w, r, t].some(function (v) { return v !== '' && typeof v !== 'number'; })) return '';
-  if (KINDS[kind] && ['w', 'r', 't'].every(function (m) { return !has[m] || KINDS[kind].indexOf(m) >= 0; })) return kind;
-  if (has.r === has.t) return ''; // neither, or both: cannot tell
-  return has.t ? (has.w ? 'Weight and time' : 'Time only') : (has.w ? 'Weight and reps' : 'Reps only');
+function tracks_(kind, cell) {
+  var has = Object.keys(cell).filter(function (m) { return cell[m] !== ''; });
+  if (has.some(function (m) { return typeof cell[m] !== 'number'; })) return '';
+  if (KINDS[kind] && has.every(function (m) { return KINDS[kind].indexOf(m) >= 0; })) return kind;
+  return Object.keys(KINDS).filter(function (k) {
+    return KINDS[k].length === has.length && KINDS[k].every(function (m) { return has.indexOf(m) >= 0; });
+  })[0] || '';
 }
 
 function writeSets_(sh, workouts, extras) {
@@ -238,9 +276,9 @@ function writeSets_(sh, workouts, extras) {
       x.sets.forEach(function (s, i) {
         var d = derived_(s, kind, w.date);
         var row = safe_([w.date, w.name, x.name, kind, i + 1, s.type === 'Warm-up' ? 'Warm-up' : 'Working',
-          uses('w', s.w), uses('r', s.r), uses('t', s.t), i === 0 ? x.notes || '' : '', d[0], d[1], d[2], w.startedAt, w.endedAt, w.id, s.id]);
+          uses('w', s.w), uses('r', s.r), uses('t', s.t), uses('d', s.d), i === 0 ? x.notes || '' : '', d[0], d[1], d[2], w.startedAt, w.endedAt, w.id, s.id]);
         // Dates go in unquoted so Sheets stores real dates, which the charts need.
-        row[0] = w.date; row[12] = d[2];
+        row[0] = w.date; row[13] = d[2];
         rows.push(row);
       });
     });
@@ -259,6 +297,7 @@ function derived_(s, kind, date) {
   return [Math.round(one * 10) / 10, Math.round(w * r * 100) / 100, week];
 }
 
+function dist_(v) { return ['m', 'km'].indexOf(str_(v)) >= 0 ? str_(v) : ''; }
 function kind_(v) { return KINDS[str_(v)] ? str_(v) : 'Weight and reps'; }
 function tab_(ss, name, head) {
   var sh = ss.getSheetByName(name);

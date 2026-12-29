@@ -15,7 +15,7 @@ module.exports = function () {
     const g = [];
     const sh = {
       g, getLastRow() { for (let i = g.length; i; i--) if ((g[i - 1] || []).some(c => c !== '' && c !== undefined)) return i; return 0; },
-      getMaxRows: () => 1000,
+      getMaxRows: () => 1000, insertColumnAfter(c) { g.forEach(r => { while (r.length < c) r.push(''); r.splice(c, 0, ''); }); },
       getRange(r, c, n = 1, m = 1) {
         if (typeof r === 'string') { const a = /^([A-Z])(\d+)/.exec(r); c = a[1].charCodeAt(0) - 64; r = +a[2]; }
         const range = chain({
@@ -40,5 +40,5 @@ module.exports = function () {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../google-sheet/Code.gs'), 'utf8'), ctx);
   ctx.setup();
   return { tabs, props, setup: ctx.setup, post: b => ctx.doPost({ postData: { contents: typeof b === 'string' ? b : JSON.stringify(b) } }),
-    call(b) { return JSON.parse(this.post({ format: 3, key: props.KEY, ...b })); }, rows: n => tabs[n].g.slice(1).filter(r => r.some(c => c !== '')) };
+    call(b) { return JSON.parse(this.post({ format: 4, key: props.KEY, ...b })); }, rows: n => tabs[n].g.slice(1).filter(r => r.some(c => c !== '')) };
 };

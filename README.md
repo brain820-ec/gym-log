@@ -28,9 +28,11 @@ Any other static HTTPS host works too: upload the contents of `docs`.
 
 ## Good to know
 
-- Every exercise tracks one of four things: weight and reps, reps only, time only, or weight and time. Change it with **Tracks** under the exercise during a workout, or in the Exercises tab.
-- Weights in the sheet are always kg, and times are always seconds, as the headings say. Choosing lb in the app converts what you see and type, including your history.
-- **Settings > Appearance** switches between dark (the default), light and automatic (follows the phone).
+- Every exercise tracks one of: weight and reps, reps only, time only, weight and time, distance and time, distance only, or weight and distance. Change it with **Tracks** under the exercise during a workout, or in the Exercises tab.
+- For distance, pick m or km (yd or mi in imperial) beside **Tracks**. Each exercise remembers its own.
+- **Settings > Units** sets kg or lb, km and m or mi and yd, and minutes and seconds or seconds only.
+- The sheet always uses kg, seconds and metres, as the headings say. Changing units in the app only converts what you see and type, including your history.
+- **Settings > Appearance** switches between automatic (follows the phone, the default), light and dark.
 - The **Progress** tab has charts and personal records. Pick the exercise in the yellow cell and it shows only the measures that exercise tracks.
 - You can edit the Sets, Exercises and Routines tabs directly. Changes reach the phone at the next sync. Leave the grey columns alone, and put your own calculations in a separate tab.
 - Deleting rows from Sets also removes them from the phone at the next sync. Use the sheet's version history to undo a mistake.

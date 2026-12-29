@@ -51,10 +51,10 @@ test('two phones, two sheets, offline logging, edit, delete, restore', async () 
     await p.click('[data-a=r-save]'); await p.waitForFunction(() => !JSON.parse(localStorage.gymlog3).routinesRev);
     assert.ok(sheets.me.rows('Routines').some(r => r[0] === 'Quick'));
     const bg = () => p.evaluate(() => getComputedStyle(document.body).backgroundColor), DARK = 'rgb(0, 0, 0)', LIGHT = 'rgb(255, 255, 255)';
-    await nav(p, 'Settings'); await p.click('[data-a=theme][data-t=dark]'); assert.equal(await bg(), DARK); await shot(p, 'dark-settings');
+    await nav(p, 'Settings'); await p.click('[data-k=theme][data-v=dark]'); assert.equal(await bg(), DARK); await shot(p, 'dark-settings');
     await p.reload(); assert.equal(await bg(), DARK); await p.waitForFunction(() => document.querySelector('header img').naturalWidth > 0); await shot(p, 'dark-start');
-    await p.emulateMedia({ colorScheme: 'dark' }); await nav(p, 'Settings'); await p.click('[data-a=theme][data-t=light]'); assert.equal(await bg(), LIGHT);
-    await p.click('[data-a=theme][data-t=auto]'); assert.equal(await bg(), DARK); await p.emulateMedia({ colorScheme: 'light' }); assert.equal(await bg(), LIGHT);
+    await p.emulateMedia({ colorScheme: 'dark' }); await nav(p, 'Settings'); await p.click('[data-k=theme][data-v=light]'); assert.equal(await bg(), LIGHT);
+    await p.click('[data-k=theme][data-v=auto]'); assert.equal(await bg(), DARK); await p.emulateMedia({ colorScheme: 'light' }); assert.equal(await bg(), LIGHT);
     await nav(p, 'History'); await shot(p, 'empty-light'); await nav(p, 'Workout'); await shot(p, 'start-light');
     assert.ok(await p.evaluate(() => document.fonts.ready.then(() => document.fonts.check('700 20px "Barlow Condensed"'))));
     for (const width of [320, 375, 390, 430]) {                               // nothing runs off the side
@@ -76,8 +76,8 @@ test('two phones, two sheets, offline logging, edit, delete, restore', async () 
     await first(3, 's-w').fill('100'); await tick(3); await p4.evaluate(() => scrollTo(0, 0)); await shot(p4, 'kinds'); if (SHOTS) await p4.screenshot({ path: `${SHOTS}/kinds-full.png`, fullPage: true });
     await p4.click('[data-a=finish]'); await p4.getByText('24 kg for 1 min 30 sec').waitFor(); await p4.getByText('9 reps').waitFor();
     await p4.waitForFunction(() => !JSON.parse(localStorage.gymlog3).workouts[0].dirty);
-    assert.deepEqual(sheets.other.rows('Sets').map(r => [r[3], r[6], r[7], r[8]]), [['Time only', '', '', 90], ['Reps only', '', 9, ''], ['Weight and time', 24, '', 90], ['Weight and reps', 100, 5, '']]);
-    await nav(p4, 'Settings'); await p4.selectOption('[data-f=unit]', 'lb'); await nav(p4, 'History'); await p4.getByText('220.5 lb × 5 reps').waitFor(); await shot(p4, 'history-lb');
+    assert.deepEqual(sheets.other.rows('Sets').slice(0, 4).map(r => [r[3], r[6], r[7], r[8]]), [['Time only', '', '', 90], ['Reps only', '', 9, ''], ['Weight and time', 24, '', 90], ['Weight and reps', 100, 5, '']]);
+    await nav(p4, 'Settings'); await p4.click('[data-k=unit][data-v=lb]'); await nav(p4, 'History'); await p4.getByText('220.5 lb × 5 reps').waitFor(); await shot(p4, 'history-lb');
     await nav(p4, 'Workout'); await p4.getByText('Legs', { exact: true }).click(); await first(0, 's-w').fill('135'); await tick(0);
     assert.equal(await first(0, 's-w').inputValue(), '135'); await card(1).locator('[data-f=x-kind]').selectOption('Time only'); assert.equal(await card(1).locator('[data-f=time]').count(), 6);
     await p4.click('[data-a=finish]'); await p4.waitForFunction(() => JSON.parse(localStorage.gymlog3).workouts.every(w => !w.dirty));
@@ -86,6 +86,27 @@ test('two phones, two sheets, offline logging, edit, delete, restore', async () 
     await p4.getByText('New best: Squat').waitFor(); await p4.waitForTimeout(350); await shot(p4, 'best');
     if (SHOTS) { await p4.evaluate(() => { restEnd = Date.now() + 40000; }); await p4.waitForTimeout(3600); await shot(p4, 'rest-mid'); await p4.click('[data-a=pick]'); await shot(p4, 'picker'); await p4.click('[data-a=p-close]'); }
     await p4.click('[data-a=discard]');
+    const p5 = await phone(); await connect(p5, 'partner'); await nav(p5, 'Workout'); assert.equal(await p5.evaluate(() => S.theme + (document.documentElement.dataset.theme || '')), 'auto');
+    await p5.getByText('Start empty workout').click();
+    const add5 = async n => { await p5.click('[data-a=pick]'); await p5.fill('#find', n); await p5.locator('[data-a=p-add]').first().click(); }, f5 = (n, f, k = 0) => p5.locator('section.card').nth(n).locator(`[data-f=${f}]`).nth(k), t5 = (n, k = 0) => p5.locator('section.card').nth(n).locator('.tick').nth(k).click();
+    await add5('treadmill'); await f5(0, 'time').fill('25'); await t5(0); await p5.getByText('Enter the distance first').waitFor();
+    await f5(0, 's-d').fill('5'); await t5(0); await f5(0, 's-d', 1).fill('5'); await f5(0, 'time', 2).fill('24'); await t5(0, 1); await p5.getByText('New best: Treadmill Run').waitFor();
+    await add5('rowing'); await f5(1, 's-d').fill('500'); await f5(1, 'time', 1).fill('110'); await t5(1);
+    await add5('farmers'); await f5(2, 's-w').fill('32'); await f5(2, 's-d').fill('40'); await t5(2); await p5.waitForTimeout(3600); await shot(p5, 'distance');
+    await p5.click('[data-a=finish]'); for (const t of ['5 km in 25 min, 5 km in 24 min', '500 m in 1 min 50 sec', '32 kg for 40 m']) await p5.getByText(t).waitFor();
+    await p5.waitForFunction(() => !S.workouts[0].dirty); assert.deepEqual(sheets.partner.rows('Sets').map(r => [r[6], r[8], r[9]]), [['', 1500, 5000], ['', 1440, 5000], ['', 110, 500], [32, '', 40]]);
+    await p5.click('[data-a=open]'); await f5(0, 'x-unit').selectOption('m'); assert.equal(await f5(0, 's-d').inputValue(), '5000'); await p5.click('[data-a=e-save]');
+    await p5.waitForFunction(() => !S.workouts[0].dirty && !S.newExercises.length); assert.equal(sheets.partner.rows('Sets')[0][9], 5000);
+    assert.equal(sheets.partner.rows('Exercises').find(r => r[0] === 'Treadmill Run')[3], 'm'); await p5.waitForTimeout(3600); await shot(p5, 'history-dist');
+    await nav(p5, 'Settings'); assert.equal(await p5.evaluate(() => S.rest), 60); await p5.locator('h2', { hasText: 'Units' }).scrollIntoViewIfNeeded(); await p5.evaluate(() => scrollTo(0, 1e4)); await shot(p5, 'units');
+    await p5.click('[data-k=distance][data-v=imperial]'); await p5.click('[data-k=time][data-v=sec]'); await nav(p5, 'History');
+    for (const t of ['5468.1 yd in 1500 sec', '32 kg for 43.7 yd']) await p5.getByText(t).waitFor();
+    await nav(p5, 'Workout'); await p5.getByText('Start empty workout').click(); await add5('exercise bike'); await f5(0, 's-d').fill('3.1'); await f5(0, 'time').fill('600'); await t5(0);
+    assert.equal(await f5(0, 's-d').inputValue(), '3.1'); assert.equal(await p5.locator('[data-f=time]').count(), 3); await p5.click('[data-a=finish]');
+    await p5.waitForFunction(() => S.workouts.length === 2 && S.workouts.every(w => !w.dirty)); assert.deepEqual(sheets.partner.rows('Sets')[4].slice(8, 10), [600, 4988.97]); // stored in metric
+    await nav(p5, 'Settings'); await p5.click('[data-k=distance][data-v=metric]'); await p5.click('[data-k=time][data-v=min]');
+    await nav(p5, 'Routines'); await p5.locator('[data-a=r-edit]').first().click(); await p5.click('[data-a=pick]'); await p5.fill('#find', 'rowing'); await p5.locator('[data-a=p-add]').first().click();
+    await p5.locator('[data-f=r-dist]').fill('2000'); await p5.click('[data-a=r-save]'); await p5.getByText('Rowing Machine: 3 sets of 2000 m').waitFor();
     await nav(p4, 'Routines'); await p4.locator('[data-a=r-edit]').nth(2).click(); await shot(p4, 'routine');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); srv.close(); }

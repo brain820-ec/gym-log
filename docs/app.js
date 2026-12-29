@@ -9,24 +9,34 @@ const localDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,
 const niceDay = s => new Date(s + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 /* ---------- units ---------- */
-// What an exercise can track, and which measurements that uses: w = weight, r = reps, t = time.
-// Weight is always held in kg and time in seconds. Units are only applied when showing or reading a number.
-const KINDS = { 'Weight and reps': ['w', 'r'], 'Reps only': ['r'], 'Time only': ['t'], 'Weight and time': ['w', 't'] };
-const FORMAT = 3, LB = 2.2046226;
+// What an exercise can track, and which measurements that uses: w = weight, r = reps, t = time, d = distance.
+// Weight is always held in kg, time in seconds and distance in metres. Metric is always what is stored; the unit
+// settings only change how a number is shown and typed.
+const KINDS = { 'Weight and reps': ['w', 'r'], 'Reps only': ['r'], 'Time only': ['t'], 'Weight and time': ['w', 't'],
+  'Distance and time': ['d', 't'], 'Distance only': ['d'], 'Weight and distance': ['w', 'd'] };
+const FORMAT = 4, LB = 2.2046226, METRES = { m: 1, km: 1000, yd: 0.9144, mi: 1609.344 };
 const kindOf = name => S.exercises.find(x => x.name === name)?.kind || 'Weight and reps';
 const round = (n, dp) => +(+n).toFixed(dp);
 const showWeight = kg => kg === '' || kg == null ? '' : S.unit === 'lb' ? round(kg * LB, 1) : round(kg, 2);
 const readWeight = v => { const n = num(v); return n !== '' && S.unit === 'lb' ? round(n / LB, 3) : n; };
-const span = t => [t >= 60 && `${Math.floor(t / 60)} min`, (t % 60 || t < 60) && `${round(t % 60, 1)} sec`].filter(Boolean).join(' ');
+// Each exercise is measured in m (short) or km (long). With imperial chosen those appear as yd and mi.
+const shownUnit = u => S.distance === 'imperial' ? { m: 'yd', km: 'mi' }[u] : u;
+const metricUnit = (name, kind) => S.exercises.find(x => x.name === name)?.unit || (kind === 'Weight and distance' ? 'm' : 'km');
+const unitOf = (name, kind) => shownUnit(metricUnit(name, kind));
+const showDistance = (d, unit) => d === '' || d == null ? '' : round(d / METRES[unit], unit === 'm' || unit === 'yd' ? 1 : 3);
+const readDistance = (v, unit) => { const n = num(v); return n === '' ? '' : round(n * METRES[unit], 2); };
+const span = t => S.time === 'sec' ? `${round(t, 1)} sec` : [t >= 60 && `${Math.floor(t / 60)} min`, (t % 60 || t < 60) && `${round(t % 60, 1)} sec`].filter(Boolean).join(' ');
 const reps = n => `${n} rep${+n === 1 ? '' : 's'}`;
-const setText = (s, kind) => ({
+const setText = (s, kind, u) => ({
   'Weight and reps': () => `${showWeight(s.w)} ${S.unit} × ${reps(s.r)}`, 'Reps only': () => reps(s.r),
-  'Time only': () => span(s.t), 'Weight and time': () => `${showWeight(s.w)} ${S.unit} for ${span(s.t)}`
+  'Time only': () => span(s.t), 'Weight and time': () => `${showWeight(s.w)} ${S.unit} for ${span(s.t)}`,
+  'Distance and time': () => `${showDistance(s.d, u)} ${u} in ${span(s.t)}`, 'Distance only': () => `${showDistance(s.d, u)} ${u}`,
+  'Weight and distance': () => `${showWeight(s.w)} ${S.unit} for ${showDistance(s.d, u)} ${u}`
 })[kind]();
 /** "3 sets of 60 kg × 8 reps, 55 kg × 10 reps" */
-function setsText(sets, kind) {
-  const runs = [];
-  sets.forEach(s => { const t = setText(s, kind), l = runs[runs.length - 1]; if (l && l.t === t) l.n++; else runs.push({ t, n: 1 }); });
+function setsText(sets, kind, name) {
+  const runs = [], u = unitOf(name, kind);
+  sets.forEach(s => { const t = setText(s, kind, u), l = runs[runs.length - 1]; if (l && l.t === t) l.n++; else runs.push({ t, n: 1 }); });
   return runs.map(r => r.n > 1 ? `${r.n} sets of ${r.t}` : r.t).join(', ');
 }
 /** A number box with its unit printed inside it. */
@@ -34,10 +44,11 @@ const field = (value, unit, label, attrs, mode = 'numeric') =>
   `<label class="field"><input inputmode="${mode}" autocomplete="off" aria-label="${esc(label)}" ${attrs} value="${esc(value ?? '')}"><span aria-hidden="true">${unit}</span></label>`;
 const timeFields = (t, label, attrs) => {
   const blank = t === '' || t == null;
+  if (S.time === 'sec') return `<div class="times">${field(blank ? '' : round(t, 1), 'sec', label + ', in seconds', `${attrs} placeholder="0"`)}</div>`;
   return `<div class="times">${field(blank ? '' : Math.floor(t / 60) || '', 'min', label + ', minutes', `${attrs} placeholder="0"`)}${field(blank ? '' : round(t % 60, 1), 'sec', label + ', seconds', `${attrs} placeholder="0"`)}</div>`;
 };
 function readTime(input) {
-  const [m, s] = [...input.closest('.times').querySelectorAll('input')].map(x => num(x.value));
+  const [s, m = ''] = [...input.closest('.times').querySelectorAll('input')].map(x => num(x.value)).reverse();
   return m === '' && s === '' ? '' : (+m || 0) * 60 + (+s || 0);
 }
 const kindSelect = (kind, attrs) => `<select ${attrs}>${Object.keys(KINDS).map(k => `<option ${k === kind ? 'selected' : ''}>${k}</option>`).join('')}</select>`;
@@ -47,12 +58,15 @@ const groups = {
   Chest: ['Bench Press', 'Incline Dumbbell Press', 'Cable Fly'], Shoulders: ['Overhead Press', 'Lateral Raise', 'Face Pull'],
   Back: ['Pull Up', 'Lat Pulldown', 'Barbell Row', 'Seated Cable Row', 'Deadlift'],
   Legs: ['Squat', 'Leg Press', 'Romanian Deadlift', 'Leg Curl', 'Leg Extension', 'Hip Thrust', 'Calf Raise'],
-  Arms: ['Bicep Curl', 'Tricep Pushdown'], Core: ['Plank', 'Cable Crunch']
+  Arms: ['Bicep Curl', 'Tricep Pushdown'], Core: ['Plank', 'Cable Crunch'],
+  Cardio: ['Treadmill Run', 'Exercise Bike', 'Rowing Machine'], 'Full body': ['Farmers Carry']
 };
-const rt = (name, ...items) => ({ name, items: items.map(([n, sets, reps]) => ({ name: n, sets, reps, time: '' })) });
+const special = { Plank: ['Time only'], 'Pull Up': ['Reps only'], 'Treadmill Run': ['Distance and time', 'km'], 'Exercise Bike': ['Distance and time', 'km'],
+  'Rowing Machine': ['Distance and time', 'm'], 'Farmers Carry': ['Weight and distance', 'm'] };
+const rt = (name, ...items) => ({ name, items: items.map(([n, sets, reps]) => ({ name: n, sets, reps, time: '', distance: '' })) });
 const fresh = () => ({
-  theme: 'dark', unit: 'kg', rest: 90, conn: '', lastSync: '', workouts: [], deleted: [], active: null, edit: null, newExercises: [], routinesRev: 0,
-  exercises: Object.entries(groups).flatMap(([group, ns]) => ns.map(name => ({ name, group, kind: { Plank: 'Time only', 'Pull Up': 'Reps only' }[name] || 'Weight and reps' }))),
+  theme: 'auto', cardio: true, unit: 'kg', distance: 'metric', time: 'min', rest: 60, conn: '', lastSync: '', workouts: [], deleted: [], active: null, edit: null, newExercises: [], routinesRev: 0,
+  exercises: Object.entries(groups).flatMap(([group, ns]) => ns.map(name => ({ name, group, kind: special[name]?.[0] || 'Weight and reps', unit: special[name]?.[1] || '' }))),
   routines: [
     rt('Push', ['Bench Press', 3, 8], ['Overhead Press', 3, 8], ['Lateral Raise', 3, 12], ['Tricep Pushdown', 3, 12]),
     rt('Pull', ['Lat Pulldown', 3, 10], ['Barbell Row', 3, 8], ['Face Pull', 3, 15], ['Bicep Curl', 3, 12]),
@@ -61,6 +75,10 @@ const fresh = () => ({
 
 let S = fresh();
 try { S = { ...S, ...JSON.parse(localStorage.getItem(STORE) || '{}') }; } catch { /* unreadable: start clean */ }
+if (!JSON.parse(localStorage.getItem(STORE) || '{"cardio":1}').cardio) { // saved before distance existed: offer the new exercises
+  if (S.rest === 90) S.rest = 60; // the old default
+  S.exercises.push(...fresh().exercises.filter(x => x.unit && !S.exercises.some(y => y.name === x.name)));
+}
 let tab = 'workout', routineEdit = null, restEnd = 0, restFull = 1, syncing = false, syncError = '', audio, wake, toastTimer;
 
 function save() {
@@ -86,7 +104,7 @@ function previous(name, w, kind) {
 function makeExercise(name, w, target = {}) {
   const kind = kindOf(name), prev = previous(name, w, kind), n = target.sets || prev.length || 3;
   return { name, kind, notes: '', sets: Array.from({ length: n }, (_, i) => {
-    const p = prev[i] || prev[prev.length - 1] || { w: '', r: target.reps ?? '', t: target.time ?? '' };
+    const p = prev[i] || prev[prev.length - 1] || { w: '', r: target.reps ?? '', t: target.time ?? '', d: target.distance ?? '' };
     const s = { id: uid(), type: 'Working', done: false };
     KINDS[kind].forEach(m => { s[m] = p[m] ?? ''; });
     return s;
@@ -138,7 +156,7 @@ async function sync(manual) {
       const keep = S.workouts.filter(w => w.dirty && w.dirty !== revs.get(w.id));
       const skip = new Set([...S.deleted, ...keep.map(w => w.id)]);
       S.workouts = j.workouts.filter(w => !skip.has(w.id)).concat(keep);
-      S.newExercises = S.newExercises.filter(x => !sent.ex.some(y => y.name === x.name && y.kind === x.kind));
+      S.newExercises = S.newExercises.filter(x => !sent.ex.some(y => y.name === x.name && y.kind === x.kind && y.unit === x.unit));
       const waiting = new Set(S.newExercises.map(x => x.name));
       S.exercises = j.exercises.filter(x => !waiting.has(x.name)).concat(S.newExercises);
       if (S.routinesRev === sent.rev) { S.routinesRev = 0; S.routines = j.routines; }
@@ -182,10 +200,15 @@ async function keepAwake() {
 }
 
 /* ---------- screens ---------- */
+/** The one measure a routine sets a target for. */
+const targetOf = kind => ['d', 't', 'r'].find(m => KINDS[kind].includes(m));
 function targetText(i) {
-  const t = KINDS[kindOf(i.name)].includes('t') ? i.time && span(i.time) : i.reps && reps(i.reps);
+  const kind = kindOf(i.name), u = unitOf(i.name, kind), aim = targetOf(kind);
+  const t = aim === 'd' ? i.distance && `${showDistance(i.distance, u)} ${u}` : aim === 't' ? i.time && span(i.time) : i.reps && reps(i.reps);
   return `${i.sets} set${+i.sets === 1 ? '' : 's'}${t ? ' of ' + t : ''}`;
 }
+const choice = (title, key, options) => `<fieldset><legend>${title}</legend><div class="seg">${options.map(([v, n]) =>
+  `<button data-a="choose" data-k="${key}" data-v="${v}" aria-pressed="${S[key] === v}">${n}</button>`).join('')}</div></fieldset>`;
 const views = {
   workout() {
     if (S.active) return editor(S.active, false);
@@ -199,7 +222,7 @@ const views = {
     const list = newest();
     return `<h1>History</h1>${list.length ? '' : '<div class="empty"><img src="gorilla-face.svg" alt=""><h2>Nothing logged yet</h2><p class="mute">Finished workouts appear here.</p></div>'}
       ${list.map(w => `<button class="tap" data-a="open" data-id="${esc(w.id)}"><b>${esc(w.name)}</b><span class="mute">${niceDay(w.date)}${w.dirty && S.conn ? ' · waiting to sync' : ''}</span>
-        ${w.exercises.map(x => `<br>${esc(x.name)} <span class="mute">${esc(setsText(x.sets, x.kind))}</span>`).join('')}</button>`).join('')}`;
+        ${w.exercises.map(x => `<br>${esc(x.name)} <span class="mute">${esc(setsText(x.sets, x.kind, x.name))}</span>`).join('')}</button>`).join('')}`;
   },
   routines() {
     const r = routineEdit && routineEdit.r;
@@ -207,8 +230,9 @@ const views = {
       <button class="pri wide" data-a="r-new">New routine</button>`;
     return `<h1>Edit routine</h1><label>Name<input data-f="r-name" value="${esc(r.name)}"></label>
       <div class="card">${r.items.map((x, i) => `<div class="item"><div class="row"><b class="grow">${esc(x.name)}</b><button class="txt bad" data-a="r-rm" data-i="${i}" aria-label="Remove ${esc(x.name)}">Remove</button></div>
-        <div class="fields">${field(x.sets, 'sets', 'Sets of ' + x.name, `data-f="r-sets" data-i="${i}"`)}${KINDS[kindOf(x.name)].includes('t')
-          ? timeFields(x.time, 'Target time for ' + x.name, `data-f="time" data-k="routine" data-i="${i}"`)
+        <div class="fields">${field(x.sets, 'sets', 'Sets of ' + x.name, `data-f="r-sets" data-i="${i}"`)}${targetOf(kindOf(x.name)) === 'd'
+          ? field(showDistance(x.distance, unitOf(x.name, kindOf(x.name))), unitOf(x.name, kindOf(x.name)), 'Target distance for ' + x.name, `data-f="r-dist" data-i="${i}"`, 'decimal')
+          : targetOf(kindOf(x.name)) === 't' ? timeFields(x.time, 'Target time for ' + x.name, `data-f="time" data-k="routine" data-i="${i}"`)
           : field(x.reps, 'reps', 'Target reps for ' + x.name, `data-f="r-reps" data-i="${i}"`)}</div></div>`).join('')}
       <button class="wide" data-a="pick">Add exercise</button></div>
       <button class="pri wide" data-a="r-save">Save routine</button><button class="wide" data-a="r-cancel">Cancel</button>
@@ -223,10 +247,13 @@ const views = {
       <button class="pri wide" data-a="connect">${S.conn ? 'Update connection' : 'Connect'}</button>
       ${S.conn ? `<button class="wide" data-a="sync" ${syncing ? 'disabled' : ''}>Sync now</button>` : ''}</div>
       <div class="card"><h2>Preferences</h2>
-      <fieldset><legend>Appearance</legend><div class="seg">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([t, n]) => `<button data-a="theme" data-t="${t}" aria-pressed="${S.theme === t}">${n}</button>`).join('')}</div></fieldset>
-      <label>Weight unit<select data-f="unit">${['kg', 'lb'].map(u => `<option ${S.unit === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
-      <p class="mute">Changing this converts your history too. Your sheet always uses kg.</p>
-      <fieldset><legend>Rest between sets</legend>${timeFields(S.rest, 'Rest between sets', 'data-f="time" data-k="rest"')}<p class="mute">Set both to 0 to turn the timer off.</p></fieldset></div>
+      ${choice('Appearance', 'theme', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']])}
+      <fieldset><legend>Rest between sets</legend>${timeFields(S.rest, 'Rest between sets', 'data-f="time" data-k="rest"')}<p class="mute">Set to 0 to turn the timer off.</p></fieldset></div>
+      <div class="card"><h2>Units</h2>
+      ${choice('Weight', 'unit', [['kg', 'kg'], ['lb', 'lb']])}
+      ${choice('Distance', 'distance', [['metric', 'km and m'], ['imperial', 'mi and yd']])}
+      ${choice('Time', 'time', [['min', 'min and sec'], ['sec', 'sec only']])}
+      <p class="mute">Change these any time and your history converts too. Your sheet always stores kg, metres and seconds.</p></div>
       <button class="txt bad wide" data-a="erase">Erase this phone's data</button>`;
   }
 };
@@ -234,13 +261,13 @@ function editor(w, past) {
   return `<label class="first">Workout name<input data-f="w-name" value="${esc(w.name)}"></label>
     ${past ? `<label>Date<input type="date" data-f="w-date" value="${esc(w.date)}"></label>` : `<p class="mute">Started ${new Date(w.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Tap a set number to mark a warm-up.</p>`}
     ${w.exercises.map((x, i) => {
-      const prev = previous(x.name, w, x.kind), has = m => KINDS[x.kind].includes(m); let n = 0;
+      const prev = previous(x.name, w, x.kind), has = m => KINDS[x.kind].includes(m), du = unitOf(x.name, x.kind); let n = 0;
       return `<section class="card"><div class="row"><h2 class="grow">${esc(x.name)}</h2><button class="txt bad" data-a="x-rm" data-i="${i}" aria-label="Remove ${esc(x.name)}">Remove</button></div>
-      <label class="kind">Tracks ${kindSelect(x.kind, `data-f="x-kind" data-i="${i}" aria-label="What ${esc(x.name)} tracks"`)}</label>
-      ${prev.length ? `<p class="mute">Last time: ${esc(setsText(prev, x.kind))}</p>` : ''}
+      <label class="kind">Tracks ${kindSelect(x.kind, `data-f="x-kind" data-i="${i}" aria-label="What ${esc(x.name)} tracks"`)}${has('d') ? `<select class="du" data-f="x-unit" data-i="${i}" aria-label="Distance unit for ${esc(x.name)}">${['m', 'km'].map(u => `<option value="${u}" ${shownUnit(u) === du ? 'selected' : ''}>${shownUnit(u)}</option>`).join('')}</select>` : ''}</label>
+      ${prev.length ? `<p class="mute">Last time: ${esc(setsText(prev, x.kind, x.name))}</p>` : ''}
       ${x.sets.map((s, j) => { const l = s.type === 'Warm-up' ? 'W' : ++n, at = `data-i="${i}" data-j="${j}"`; return `<div class="set ${s.done ? 'done' : ''}">
         <button data-a="s-type" ${at} aria-label="Set ${l}, ${s.type}. Tap to change type">${l}</button>
-        <div class="fields">${has('w') ? field(showWeight(s.w), S.unit, `Weight in ${S.unit}, set ${l}`, `data-f="s-w" ${at}`, 'decimal') : ''}${has('r') ? field(s.r, 'reps', `Reps, set ${l}`, `data-f="s-r" ${at}`) : ''}${has('t') ? timeFields(s.t, `Time, set ${l}`, `data-f="time" data-k="set" ${at}`) : ''}</div>
+        <div class="fields">${has('w') ? field(showWeight(s.w), S.unit, `Weight in ${S.unit}, set ${l}`, `data-f="s-w" ${at}`, 'decimal') : ''}${has('r') ? field(s.r, 'reps', `Reps, set ${l}`, `data-f="s-r" ${at}`) : ''}${has('d') ? field(showDistance(s.d, du), du, `Distance in ${du}, set ${l}`, `data-f="s-d" ${at}`, 'decimal') : ''}${has('t') ? timeFields(s.t, `Time, set ${l}`, `data-f="time" data-k="set" ${at}`) : ''}</div>
         <button class="tick" data-a="s-done" ${at} aria-pressed="${s.done}" aria-label="Set ${l} done">✓</button></div>`; }).join('')}
       <div class="row"><button class="txt" data-a="s-add" data-i="${i}">Add set</button>${x.sets.length > 1 ? `<button class="txt" data-a="s-rm" data-i="${i}">Remove last set</button>` : ''}</div>
       <input aria-label="Notes for ${esc(x.name)}" placeholder="Notes" data-f="x-notes" data-i="${i}" value="${esc(x.notes)}"></section>`;
@@ -269,10 +296,17 @@ function drawPicker() {
     hit.map(x => `<button data-a="p-add" data-n="${esc(x.name)}">${esc(x.name)} <span class="mute">${esc([x.group, x.kind].filter(Boolean).join(' · '))}</span></button>`).join('');
 }
 function choose(name) {
-  if (tab === 'routines') routineEdit.r.items.push({ name, sets: 3, ...(KINDS[kindOf(name)].includes('t') ? { reps: '', time: 30 } : { reps: 10, time: '' }) });
+  if (tab === 'routines') routineEdit.r.items.push({ name, sets: 3, reps: '', time: '', distance: '', ...{ r: { reps: 10 }, t: { time: 30 }, d: {} }[targetOf(kindOf(name))] });
   else { const w = current(); w.exercises.push(makeExercise(name, w)); }
   $('#picker').close();
 }
+
+// Is set a better than set b? Mixed kinds only compare with sets that were at least as heavy or as far.
+const beats = {
+  'Weight and reps': (a, b) => oneRep(a) > oneRep(b), 'Reps only': (a, b) => +a.r > +b.r, 'Time only': (a, b) => +a.t > +b.t,
+  'Weight and time': (a, b) => +b.w < +a.w || +a.t > +b.t, 'Distance only': (a, b) => +a.d > +b.d,
+  'Weight and distance': (a, b) => +b.w < +a.w || +a.d > +b.d, 'Distance and time': (a, b) => +b.d < +a.d || +a.t < +b.t
+};
 
 /* ---------- actions ---------- */
 const toTop = () => scrollTo(0, 0);
@@ -283,7 +317,7 @@ const act = {
   'p-close'() { $('#picker').close(); return false; },
   'p-add'(d) { choose(d.n); },
   'p-new'(d) {
-    const x = { name: $('#find').value.trim().replace(/"/g, ''), group: '', kind: d.kind };
+    const x = { name: $('#find').value.trim().replace(/"/g, ''), group: '', kind: d.kind, unit: '' };
     if (!x.name) return;
     S.exercises.push(x); S.newExercises.push(x); choose(x.name);
   },
@@ -298,13 +332,11 @@ const act = {
   's-done'(d) {
     const w = current(), x = w.exercises[d.i], s = x.sets[d.j];
     if (s.done) { s.done = false; return; }
-    const missing = KINDS[x.kind].find(m => m === 'w' ? s.w === '' : !(+s[m] >= 1));
-    if (missing) { toast({ w: 'Enter the weight first. For bodyweight, change Tracks to “Reps only” or “Time only”.', r: 'Enter the reps first', t: 'Enter the time first' }[missing]); return false; }
+    const missing = KINDS[x.kind].find(m => m === 'w' ? s.w === '' : m === 'd' ? !(+s.d > 0) : !(+s[m] >= 1));
+    if (missing) { toast({ w: 'Enter the weight first. For bodyweight, change Tracks to “Reps only” or “Time only”.', r: 'Enter the reps first', t: 'Enter the time first', d: 'Enter the distance first' }[missing]); return false; }
     if (!S.edit) {
       const past = S.workouts.concat(w).flatMap(o => o.exercises).filter(o => o.name === x.name && o.kind === x.kind).flatMap(o => o.sets).filter(o => o.done && o.type !== 'Warm-up');
-      const score = o => ({ 'Weight and reps': () => oneRep(o), 'Reps only': () => +o.r, 'Time only': () => +o.t,
-        'Weight and time': () => +o.w >= +s.w ? +o.t : 0 })[x.kind](); // only compare with equal or heavier holds
-      if (s.type !== 'Warm-up' && past.length && score(s) > Math.max(...past.map(score))) toast(`New best: ${x.name}. Beast.`, true);
+      if (s.type !== 'Warm-up' && past.length && past.every(o => beats[x.kind](s, o))) toast(`New best: ${x.name}. Beast.`, true);
       startRest();
     }
     s.done = true;
@@ -350,7 +382,7 @@ const act = {
     }
     S.conn = c; navigator.storage?.persist?.(); setTimeout(() => sync(true));
   },
-  theme(d) { S.theme = d.t; applyTheme(d.t); },
+  choose(d) { S[d.k] = d.v; if (d.k === 'theme') applyTheme(d.v); },
   sync() { sync(true); return false; },
   erase() {
     const n = pending();
@@ -366,12 +398,16 @@ document.addEventListener('click', e => {
 function setKind(x, kind) {
   if (x.sets.some(s => s.done) && !confirm('The ticked sets will need checking and ticking again. Continue?')) return;
   x.kind = kind;
-  x.sets.forEach(s => { s.done = false; ['w', 'r', 't'].forEach(m => { if (KINDS[kind].includes(m)) s[m] ??= ''; else delete s[m]; }); });
+  x.sets.forEach(s => { s.done = false; ['w', 'r', 't', 'd'].forEach(m => { if (KINDS[kind].includes(m)) s[m] ??= ''; else delete s[m]; }); });
   if (S.edit) return; // correcting an old workout does not change the exercise from now on
-  const e = { group: '', ...S.exercises.find(y => y.name === x.name), name: x.name, kind };
-  S.exercises = S.exercises.map(y => y.name === x.name ? e : y);
+  remember(x.name, { kind });
+}
+/** Changes how an exercise is measured from now on, here and in the sheet. */
+function remember(name, change) {
+  const e = { group: '', kind: 'Weight and reps', unit: '', ...S.exercises.find(y => y.name === name), name, ...change };
+  S.exercises = S.exercises.map(y => y.name === name ? e : y);
   if (!S.exercises.includes(e)) S.exercises.push(e);
-  S.newExercises = S.newExercises.filter(y => y.name !== x.name).concat(e);
+  S.newExercises = S.newExercises.filter(y => y.name !== name).concat(e);
 }
 document.addEventListener('input', e => {
   const t = e.target, { f, i, j } = t.dataset;
@@ -379,6 +415,9 @@ document.addEventListener('input', e => {
   if (!f) return;
   const w = current(), v = t.value;
   if (f === 's-w') w.exercises[i].sets[j].w = readWeight(v);
+  else if (f === 's-d') w.exercises[i].sets[j].d = readDistance(v, unitOf(w.exercises[i].name, w.exercises[i].kind));
+  else if (f === 'r-dist') { const x = routineEdit.r.items[i]; x.distance = readDistance(v, unitOf(x.name, kindOf(x.name))); }
+  else if (f === 'x-unit') { remember(w.exercises[i].name, { unit: v }); save(); return render(); }
   else if (f === 's-r') w.exercises[i].sets[j].r = num(v);
   else if (f === 'time') {
     const s = readTime(t), k = t.dataset.k;
@@ -390,7 +429,6 @@ document.addEventListener('input', e => {
   else if (f === 'r-name') routineEdit.r.name = v;
   else if (f === 'r-sets') routineEdit.r.items[i].sets = num(v);
   else if (f === 'r-reps') routineEdit.r.items[i].reps = num(v);
-  else if (f === 'unit') S.unit = v;
   save();
 });
 addEventListener('online', () => sync());

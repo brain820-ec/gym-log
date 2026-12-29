@@ -6,6 +6,6 @@ function applyTheme(t) {
   const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.querySelector('meta[name=theme-color]').content = dark ? '#000000' : '#ffffff';
 }
-function savedTheme() { try { return JSON.parse(localStorage.getItem('gymlog3')).theme || 'dark'; } catch { return 'dark'; } }
+function savedTheme() { try { return JSON.parse(localStorage.getItem('gymlog3')).theme || 'auto'; } catch { return 'auto'; } }
 applyTheme(savedTheme());
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(savedTheme()));

@@ -59,7 +59,7 @@ label.field{flex:1;min-width:0;display:flex;align-items:baseline;gap:4px;margin:
 .set.done button,.set.done .field{background:var(--ink);border-color:var(--ink);color:var(--bg)}.set.done .field span{color:inherit}
 label.kind{display:flex;align-items:center;gap:10px;margin:4px 0 10px;font-weight:400;font-size:15px;color:var(--mute)}label.kind select{flex:1;margin:0;color:var(--ink)}
 .item{padding:4px 0 16px;margin-bottom:10px;border-bottom:2px solid var(--line)}.item b{font-size:24px;font-weight:700}
-.seg{display:flex;border:2px solid var(--ink)}.seg button{flex:1;border:0}.seg button+button{border-left:2px solid var(--ink)}
+.seg{display:flex;border:2px solid var(--ink)}.seg button{flex:1;border:0;text-transform:none}.seg button+button{border-left:2px solid var(--ink)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 
 nav{position:fixed;inset:auto 0 0;display:flex;background:var(--bg);border-top:4px solid var(--ink);padding-bottom:env(safe-area-inset-bottom)}
@@ -82,3 +82,4 @@ dialog .list .mute{font:400 15px Barlow,system-ui,sans-serif;text-transform:none
 #toast.best{font:700 26px/1 var(--caps);text-transform:uppercase}
 #toast.best::before{content:"";flex:none;width:54px;height:58px;background:url(gorilla-face.svg) center/contain no-repeat;filter:invert(calc(1 - var(--flip)))}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+label.kind select.du{flex:0 0 78px}
