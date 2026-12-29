@@ -29,7 +29,7 @@ module.exports = function () {
     };
     return chain(sh);
   }
-  const ss = { getSheetByName: n => tabs[n] || null, insertSheet: n => (tabs[n] = sheet()), getSpreadsheetTimeZone: () => 'UTC' };
+  const ss = { getSheetByName: n => tabs[n] || null, insertSheet: n => (tabs[n] = sheet()), getUrl: () => 'https://docs.google.com/spreadsheets/d/test/edit', getSpreadsheetTimeZone: () => 'UTC' };
   const ctx = vm.createContext({
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush() {}, newDataValidation: () => chain() },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },

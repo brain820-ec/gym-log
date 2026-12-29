@@ -217,7 +217,7 @@ function sync_(req) {
   });
 
   return {
-    ok: true, format: FORMAT, workouts: workouts, routines: routines,
+    ok: true, format: FORMAT, sheetUrl: ss.getUrl(), workouts: workouts, routines: routines,
     exercises: exRows.concat(add).map(function (r) { return { name: str_(r[0]), group: str_(r[1]), kind: kind_(r[2]), unit: dist_(r[3]) }; })
   };
 }

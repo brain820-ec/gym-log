@@ -23,7 +23,7 @@ test('two phones, two sheets, offline logging, edit, delete, restore', async () 
     await p.click('[data-a=connect]'); await p.getByText('Up to date.').waitFor();
   }
   try {
-    const p = await phone(); await shot(p, 'start'); await connect(p, 'me'); await shot(p, 'settings');
+    const p = await phone(); await shot(p, 'start'); await nav(p, 'History'); assert.equal(await p.locator('a.link').count(), 0); await connect(p, 'me'); await shot(p, 'settings');
     await p.evaluate(() => navigator.serviceWorker.ready); await p.reload();
     await p.context().setOffline(true); await p.reload();             // opens with no signal
     await p.getByText('Push', { exact: true }).click();
@@ -98,7 +98,7 @@ test('two phones, two sheets, offline logging, edit, delete, restore', async () 
     await p5.click('[data-a=open]'); await f5(0, 'x-unit').selectOption('m'); assert.equal(await f5(0, 's-d').inputValue(), '5000'); await p5.click('[data-a=e-save]');
     await p5.waitForFunction(() => !S.workouts[0].dirty && !S.newExercises.length); assert.equal(sheets.partner.rows('Sets')[0][9], 5000);
     assert.equal(sheets.partner.rows('Exercises').find(r => r[0] === 'Treadmill Run')[3], 'm'); await p5.waitForTimeout(3600); await shot(p5, 'history-dist');
-    await nav(p5, 'Settings'); assert.equal(await p5.evaluate(() => S.rest), 60); await p5.locator('h2', { hasText: 'Units' }).scrollIntoViewIfNeeded(); await p5.evaluate(() => scrollTo(0, 1e4)); await shot(p5, 'units');
+    assert.equal(await p5.locator('a.link').getAttribute('href'), 'https://docs.google.com/spreadsheets/d/test/edit'); await nav(p5, 'Settings'); assert.equal(await p5.evaluate(() => S.rest), 60); await p5.locator('h2', { hasText: 'Units' }).scrollIntoViewIfNeeded(); await p5.evaluate(() => scrollTo(0, 1e4)); await shot(p5, 'units');
     await p5.click('[data-k=distance][data-v=imperial]'); await p5.click('[data-k=time][data-v=sec]'); await nav(p5, 'History');
     for (const t of ['5468.1 yd in 1500 sec', '32 kg for 43.7 yd']) await p5.getByText(t).waitFor();
     await nav(p5, 'Workout'); await p5.getByText('Start empty workout').click(); await add5('exercise bike'); await f5(0, 's-d').fill('3.1'); await f5(0, 'time').fill('600'); await t5(0);

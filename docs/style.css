@@ -84,3 +84,5 @@ dialog .list .mute{font:400 15px Barlow,system-ui,sans-serif;text-transform:none
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 label.kind select.du{flex:0 0 78px}
 .item label.kind{margin:2px 0 8px}
+.link{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:16px;border:2px solid var(--ink);color:inherit;font:600 20px/1.1 var(--caps);text-transform:uppercase;text-decoration:none}
+.link:active{background:var(--ink);color:var(--bg)}

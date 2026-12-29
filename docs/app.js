@@ -65,7 +65,7 @@ const special = { Plank: ['Time only'], 'Pull Up': ['Reps only'], 'Treadmill Run
   'Rowing Machine': ['Distance and time', 'm'], 'Farmers Carry': ['Weight and distance', 'm'] };
 const rt = (name, ...items) => ({ name, items: items.map(([n, sets, reps]) => ({ name: n, sets, reps, time: '', distance: '' })) });
 const fresh = () => ({
-  theme: 'auto', cardio: true, unit: 'kg', distance: 'metric', time: 'min', rest: 60, conn: '', lastSync: '', workouts: [], deleted: [], active: null, edit: null, newExercises: [], routinesRev: 0,
+  theme: 'auto', cardio: true, unit: 'kg', distance: 'metric', time: 'min', rest: 60, conn: '', sheetUrl: '', lastSync: '', workouts: [], deleted: [], active: null, edit: null, newExercises: [], routinesRev: 0,
   exercises: Object.entries(groups).flatMap(([group, ns]) => ns.map(name => ({ name, group, kind: special[name]?.[0] || 'Weight and reps', unit: special[name]?.[1] || '' }))),
   routines: [
     rt('Push', ['Bench Press', 3, 8], ['Overhead Press', 3, 8], ['Lateral Raise', 3, 12], ['Tricep Pushdown', 3, 12]),
@@ -160,6 +160,7 @@ async function sync(manual) {
       const waiting = new Set(S.newExercises.map(x => x.name));
       S.exercises = j.exercises.filter(x => !waiting.has(x.name)).concat(S.newExercises);
       if (S.routinesRev === sent.rev) { S.routinesRev = 0; S.routines = j.routines; }
+      S.sheetUrl = /^https:\/\/docs\.google\.com\//.test(j.sheetUrl) ? j.sheetUrl : '';
       S.lastSync = new Date().toISOString();
       save();
       if (manual) toast('Synced with your sheet');
@@ -226,7 +227,7 @@ const views = {
   history() {
     if (S.edit) return editor(S.edit, true);
     const list = newest();
-    return `<h1>History</h1>${list.length ? '' : '<div class="empty"><img src="gorilla-face.svg" alt=""><h2>Nothing logged yet</h2><p class="mute">Finished workouts appear here.</p></div>'}
+    return `<h1>History</h1>${S.sheetUrl ? `<a class="link" href="${esc(S.sheetUrl)}" target="_blank" rel="noopener">Open Google Sheet</a>` : ''}${list.length ? '' : '<div class="empty"><img src="gorilla-face.svg" alt=""><h2>Nothing logged yet</h2><p class="mute">Finished workouts appear here.</p></div>'}
       ${list.map(w => `<button class="tap" data-a="open" data-id="${esc(w.id)}"><b>${esc(w.name)}</b><span class="mute">${niceDay(w.date)}${w.dirty && S.conn ? ' · waiting to sync' : ''}</span>
         ${w.exercises.map(x => `<br>${esc(x.name)} <span class="mute">${esc(setsText(x.sets, x.kind, x.name))}</span>`).join('')}</button>`).join('')}`;
   },
@@ -393,6 +394,7 @@ const act = {
       if (parseCode(c).url !== parseCode(S.conn).url && !confirm('This is a different sheet. The workouts on this phone will be added to it. If it belongs to someone else, cancel and erase this phone\'s data first.')) return false;
       S.workouts.forEach(w => { w.dirty = (w.dirty || 0) + 1; });
     }
+    if (c !== S.conn) S.sheetUrl = '';
     S.conn = c; navigator.storage?.persist?.(); setTimeout(() => sync(true));
   },
   choose(d) { S[d.k] = d.v; if (d.k === 'theme') applyTheme(d.v); },
