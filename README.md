@@ -1,0 +1,40 @@
+# Gym Log
+
+A phone web app for logging workouts, saved to your own Google Sheet. It works offline and syncs later.
+Several people can use the same app address. Each connects their own sheet, so their logs stay separate.
+
+## 1. Put the app online (once, for everyone)
+
+In this repository on GitHub, open **Settings > Pages**, choose **Deploy from a branch**, then select **main** and **/docs** and save.
+After a minute or two the page shows the app's address. No workout data or keys are in these files, so never commit a connection code.
+
+Any other static HTTPS host works too: upload the contents of `docs`.
+
+## 2. Set up a Google Sheet (each person, on a computer)
+
+1. Create a blank Google Sheet while signed in to your own account.
+2. Open **Extensions > Apps Script**. Replace everything there with the contents of `google-sheet/Code.gs`, then save.
+3. Select **setup** in the function menu and press **Run**. Approve access. Google warns that the app is unverified because it is your own private script: choose **Advanced**, then continue. It only asks for access to this one spreadsheet.
+4. Choose **Deploy > New deployment > Web app**. Set **Execute as: Me** and **Who has access: Anyone**, then deploy and copy the web app URL (it ends in `/exec`).
+5. In the sheet's **Setup** tab, paste the URL into B2. B4 now shows your connection code.
+
+"Anyone" lets your phone reach the script without a Google sign-in. Requests without your private key are refused. Do not share the code, or give others access to the sheet unless you want them to have it.
+
+## 3. Connect the phone (each person)
+
+1. Open the app address in Safari and choose **Share > Add to Home Screen**. On Android, use Chrome's **Install app**.
+2. Open Gym Log **from the new icon** (on iPhone its storage is separate from Safari's).
+3. Copy B4 from the Setup tab in the Google Sheets app, then paste it into **Settings > Connection code** and tap **Connect**.
+
+## Good to know
+
+- Choose kg or lb before your first workout. Changing it later does not convert old entries.
+- The **Progress** tab has charts and personal records. Pick the exercise in the yellow cell.
+- You can edit the Sets, Exercises and Routines tabs directly. Changes reach the phone at the next sync. Leave the grey columns alone, and put your own calculations in a separate tab.
+- Deleting rows from Sets also removes them from the phone at the next sync. Use the sheet's version history to undo a mistake.
+- The rest timer cannot sound while the phone is locked. The app tries to keep the screen on during a workout.
+- After changing `Code.gs`, use **Deploy > Manage deployments > Edit > New version**. The URL stays the same.
+
+## Tests
+
+`node --test tests/*.test.js` (needs Playwright). Google Sheets is simulated.

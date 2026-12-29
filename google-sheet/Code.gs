@@ -1,0 +1,248 @@
+/**
+ * Gym Log: Google Sheets backend.
+ * Paste into Extensions > Apps Script in your own sheet, run setup(), then deploy as a web app.
+ * The line below limits this script to the one spreadsheet it is attached to.
+ * @OnlyCurrentDoc
+ */
+
+var SETS_HEAD = ['Date', 'Workout', 'Exercise', 'Set', 'Type', 'Weight', 'Reps', 'Unit', 'Notes',
+  'Est. 1RM', 'Volume', 'Week', 'Started', 'Finished', 'Workout ID', 'Set ID'];
+var EX_HEAD = ['Exercise', 'Muscle group'];
+var RT_HEAD = ['Routine', 'Exercise', 'Sets', 'Reps'];
+
+var SEED_EX = [
+  ['Bench Press', 'Chest'], ['Incline Dumbbell Press', 'Chest'], ['Cable Fly', 'Chest'],
+  ['Overhead Press', 'Shoulders'], ['Lateral Raise', 'Shoulders'], ['Face Pull', 'Shoulders'],
+  ['Pull Up', 'Back'], ['Lat Pulldown', 'Back'], ['Barbell Row', 'Back'], ['Seated Cable Row', 'Back'],
+  ['Deadlift', 'Back'], ['Squat', 'Legs'], ['Leg Press', 'Legs'], ['Romanian Deadlift', 'Legs'],
+  ['Leg Curl', 'Legs'], ['Leg Extension', 'Legs'], ['Hip Thrust', 'Legs'], ['Calf Raise', 'Legs'],
+  ['Bicep Curl', 'Arms'], ['Tricep Pushdown', 'Arms'], ['Plank', 'Core'], ['Cable Crunch', 'Core']
+];
+var SEED_RT = [
+  ['Push', 'Bench Press', 3, 8], ['Push', 'Overhead Press', 3, 8], ['Push', 'Lateral Raise', 3, 12], ['Push', 'Tricep Pushdown', 3, 12],
+  ['Pull', 'Lat Pulldown', 3, 10], ['Pull', 'Barbell Row', 3, 8], ['Pull', 'Face Pull', 3, 15], ['Pull', 'Bicep Curl', 3, 12],
+  ['Legs', 'Squat', 3, 8], ['Legs', 'Romanian Deadlift', 3, 10], ['Legs', 'Leg Curl', 3, 12], ['Legs', 'Calf Raise', 3, 15]
+];
+
+/** Run once. Safe to run again: it only creates what is missing. */
+function setup() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  makeTab_(ss, 'Sets', SETS_HEAD, []);
+  makeTab_(ss, 'Exercises', EX_HEAD, SEED_EX);
+  makeTab_(ss, 'Routines', RT_HEAD, SEED_RT);
+  makeProgress_(ss);
+  makeSetupTab_(ss);
+}
+
+function makeTab_(ss, name, head, rows) {
+  var sh = ss.getSheetByName(name);
+  if (sh) return sh;
+  sh = ss.insertSheet(name);
+  sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold');
+  sh.setFrozenRows(1);
+  if (rows.length) sh.getRange(2, 1, rows.length, head.length).setValues(rows);
+  if (name === 'Sets') {
+    sh.getRange('A2:A').setNumberFormat('yyyy-mm-dd');
+    sh.getRange('L2:L').setNumberFormat('yyyy-mm-dd');
+    sh.getRange('J1:P').setFontColor('#888888');
+  }
+  return sh;
+}
+
+function makeSetupTab_(ss) {
+  var props = PropertiesService.getScriptProperties();
+  var key = props.getProperty('KEY');
+  var fresh = !key; // also true in a copy of someone else's sheet, which must not reuse their key
+  if (fresh) {
+    key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+    props.setProperty('KEY', key);
+  }
+  var sh = ss.getSheetByName('Setup') || ss.insertSheet('Setup');
+  sh.getRange('A1:A4').setValues([['Connect your phone'], ['1. Paste your web app URL here'],
+    ['2. Your private key (automatic)'], ['3. Copy this into the app']]);
+  sh.getRange('A1').setFontWeight('bold');
+  if (fresh) sh.getRange('B2').setValue('');
+  sh.getRange('B3').setValue(key);
+  sh.getRange('B4').setFormula('=IF(B2="","Paste the URL in step 1 first",TRIM(B2)&"#"&B3)');
+  sh.getRange('A6').setValue('Treat the code like a password: anyone who has it can read and change this workout log.');
+  sh.setColumnWidth(1, 240);
+  sh.setColumnWidth(2, 600);
+}
+
+function makeProgress_(ss) {
+  if (ss.getSheetByName('Progress')) return;
+  var sh = ss.insertSheet('Progress');
+  sh.getRange('A1').setValue('Exercise').setFontWeight('bold');
+  sh.getRange('B1').setValue('Bench Press').setBackground('#fff2cc');
+  sh.getRange('B1').setDataValidation(SpreadsheetApp.newDataValidation()
+    .requireValueInRange(ss.getSheetByName('Exercises').getRange('A2:A'), true).build());
+  sh.getRange('C1').setValue('Pick an exercise in the yellow cell');
+  sh.getRange('A3').setFormula('=IFERROR(QUERY(Sets!A:L,"select A, max(F), max(J), sum(K) where E = \'Working\' and C = """&B1&""" group by A order by A label A \'Date\', max(F) \'Top weight\', max(J) \'Est. 1RM\', sum(K) \'Volume\'",1),"No sets yet")');
+  sh.getRange('F3').setFormula('=IFERROR(QUERY(Sets!A:L,"select L, sum(K), count(C) where E = \'Working\' group by L order by L label L \'Week\', sum(K) \'Weekly volume\', count(C) \'Sets\'",1),"No sets yet")');
+  sh.getRange('J3').setFormula('=IFERROR(QUERY(Sets!A:L,"select C, max(F), max(J), max(A) where E = \'Working\' group by C order by C label C \'Personal records\', max(F) \'Heaviest\', max(J) \'Best est. 1RM\', max(A) \'Last done\'",1),"No sets yet")');
+  ['A4:A', 'F4:F', 'M4:M'].forEach(function (r) { sh.getRange(r).setNumberFormat('yyyy-mm-dd'); });
+  sh.getRange('A3:M3').setFontWeight('bold');
+  sh.insertChart(sh.newChart().asLineChart().addRange(sh.getRange('A3:A500')).addRange(sh.getRange('C3:C500'))
+    .setNumHeaders(1).setTitle('Estimated one-rep max').setPosition(3, 15, 0, 0).build());
+  sh.insertChart(sh.newChart().asColumnChart().addRange(sh.getRange('F3:F500')).addRange(sh.getRange('G3:G500'))
+    .setNumHeaders(1).setTitle('Weekly volume, all exercises').setPosition(22, 15, 0, 0).build());
+}
+
+function doGet() { return json_({ ok: true, message: 'Gym Log is running. Paste the code from the Setup tab into the app.' }); }
+
+function doPost(e) {
+  try {
+    var req = JSON.parse(e.postData.contents);
+    var key = PropertiesService.getScriptProperties().getProperty('KEY');
+    if (!key || req.key !== key) return json_({ ok: false, error: 'Wrong key. Copy the code from the Setup tab again.' });
+    var lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try {
+      var res = sync_(req);
+      SpreadsheetApp.flush();
+      return json_(res);
+    } finally { lock.releaseLock(); }
+  } catch (err) {
+    return json_({ ok: false, error: String(err && err.message || err) });
+  }
+}
+
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+/** Applies the phone's changes, then returns the whole log so the phone matches the sheet. */
+function sync_(req) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var tz = ss.getSpreadsheetTimeZone();
+  var sets = tab_(ss, 'Sets'), exs = tab_(ss, 'Exercises'), rts = tab_(ss, 'Routines');
+
+  var log = readSets_(sets, tz);
+  var incoming = req.workouts || [], gone = {};
+  (req.deleted || []).forEach(function (id) { gone[id] = true; });
+  incoming.forEach(function (w) { gone[w.id] = true; });
+  var workouts = log.workouts.filter(function (w) { return !gone[w.id]; }).concat(incoming);
+  workouts.sort(function (a, b) {
+    var x = a.date + a.startedAt, y = b.date + b.startedAt;
+    return x < y ? -1 : x > y ? 1 : 0;
+  });
+  if (log.stale || workouts.length !== log.workouts.length || incoming.length) writeSets_(sets, workouts, log.extras);
+
+  var exRows = body_(exs, 2).filter(function (r) { return str_(r[0]); });
+  var known = {};
+  exRows.forEach(function (r) { known[str_(r[0]).toLowerCase()] = true; });
+  var add = (req.newExercises || []).filter(function (x) {
+    var k = String(x.name).toLowerCase();
+    if (known[k]) return false;
+    return (known[k] = true);
+  }).map(function (x) { return [x.name, x.group || '']; });
+  if (add.length) exs.getRange(exs.getLastRow() + 1, 1, add.length, 2).setValues(add.map(safe_));
+
+  if (req.routines) {
+    var rows = [];
+    req.routines.forEach(function (r) {
+      r.items.forEach(function (i) { rows.push([r.name, i.name, num_(i.sets), num_(i.reps)]); });
+    });
+    replace_(rts, rows.map(safe_), 4);
+  }
+
+  var routines = [], byName = {};
+  body_(rts, 4).forEach(function (r) {
+    var n = str_(r[0]), x = str_(r[1]);
+    if (!n || !x) return;
+    if (!byName['$' + n]) routines.push(byName['$' + n] = { name: n, items: [] });
+    byName['$' + n].items.push({ name: x, sets: Number(r[2]) || 3, reps: Number(r[3]) || '' });
+  });
+
+  return {
+    ok: true, workouts: workouts, routines: routines,
+    exercises: exRows.concat(add).map(function (r) { return { name: str_(r[0]), group: str_(r[1]) }; })
+  };
+}
+
+function readSets_(sh, tz) {
+  var out = [], byId = {}, manual = {}, extras = [], seen = {}, stale = false;
+  body_(sh, SETS_HEAD.length).forEach(function (r) {
+    if (r.every(function (c) { return c === ''; })) return;
+    var date = day_(r[0], tz), ex = str_(r[2]);
+    // Never drop a row we cannot read: keep it, untouched, at the bottom of the tab.
+    if (!date || !ex) { extras.push(r); return; }
+    var name = str_(r[1]) || 'Workout', id = str_(r[14]);
+    if (!id) { // typed straight into the sheet
+      stale = true;
+      var k = date + '|' + name;
+      id = manual[k] || (manual[k] = Utilities.getUuid());
+    }
+    var w = byId['$' + id];
+    if (!w) {
+      var started = str_(r[12]) || date + 'T12:00:00.000Z';
+      w = byId['$' + id] = { id: id, name: name, date: date, startedAt: started, endedAt: str_(r[13]) || started, unit: str_(r[7]) || 'kg', exercises: [] };
+      out.push(w);
+    }
+    var last = w.exercises[w.exercises.length - 1];
+    if (!last || last.name !== ex) w.exercises.push(last = { name: ex, notes: '', sets: [] });
+    if (!last.notes) last.notes = str_(r[8]);
+    var sid = str_(r[15]);
+    if (!sid || seen[sid]) { sid = Utilities.getUuid(); stale = true; }
+    seen[sid] = true;
+    var s = { id: sid, type: str_(r[4]) === 'Warm-up' ? 'Warm-up' : 'Working', w: num_(r[5]), r: num_(r[6]), done: true };
+    last.sets.push(s);
+    var d = derived_(s, date);
+    if (d[0] !== r[9] || d[1] !== r[10] || d[2] !== day_(r[11], tz)) stale = true; // weight or reps edited by hand
+  });
+  return { workouts: out, extras: extras, stale: stale };
+}
+
+function writeSets_(sh, workouts, extras) {
+  var rows = [];
+  workouts.forEach(function (w) {
+    w.exercises.forEach(function (x) {
+      x.sets.forEach(function (s, i) {
+        var d = derived_(s, w.date);
+        var row = safe_([w.date, w.name, x.name, i + 1, s.type === 'Warm-up' ? 'Warm-up' : 'Working', num_(s.w), num_(s.r), w.unit,
+          i === 0 ? x.notes || '' : '', d[0], d[1], d[2], w.startedAt, w.endedAt, w.id, s.id]);
+        // Dates go in unquoted so Sheets stores real dates, which the charts need.
+        if (!/^\d{4}-\d\d-\d\d$/.test(w.date)) throw new Error('Bad workout date');
+        row[0] = w.date; row[11] = d[2];
+        rows.push(row);
+      });
+    });
+  });
+  replace_(sh, rows.concat(extras), SETS_HEAD.length);
+}
+
+/** Estimated one-rep max (Epley), volume, and the Monday of that week. */
+function derived_(s, date) {
+  var w = Number(s.w) || 0, r = Number(s.r) || 0;
+  var one = r < 1 ? 0 : r === 1 ? w : w * (1 + r / 30);
+  var d = new Date(date + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7);
+  return [Math.round(one * 10) / 10, Math.round(w * r * 100) / 100, d.toISOString().slice(0, 10)];
+}
+
+function tab_(ss, name) {
+  var sh = ss.getSheetByName(name);
+  if (!sh) throw new Error('The "' + name + '" tab is missing. Run setup again in Apps Script.');
+  return sh;
+}
+function body_(sh, cols) {
+  var n = sh.getLastRow() - 1;
+  return n > 0 ? sh.getRange(2, 1, n, cols).getValues() : [];
+}
+/** Writes the new rows before clearing leftovers, so a failure cannot leave the tab empty. */
+function replace_(sh, rows, cols) {
+  var before = sh.getLastRow() - 1;
+  if (rows.length) {
+    var need = rows.length + 1 - sh.getMaxRows();
+    if (need > 0) sh.insertRowsAfter(sh.getMaxRows(), need);
+    sh.getRange(2, 1, rows.length, cols).setValues(rows);
+  }
+  if (before > rows.length) sh.getRange(rows.length + 2, 1, before - rows.length, cols).clearContent();
+}
+/** A leading apostrophe makes Sheets keep text as text: "5/3/1" is not a date and "=..." is not a formula. */
+function safe_(row) { return row.map(function (c) { return typeof c === 'string' && c !== '' ? "'" + c : c; }); }
+function str_(v) { return Object.prototype.toString.call(v) === '[object Date]' ? v.toISOString() : String(v === null || v === undefined ? '' : v).replace(/^'/, '').trim(); }
+function num_(v) { return v === '' || v === null || v === undefined || !isFinite(Number(v)) ? '' : Number(v); }
+function day_(v, tz) {
+  if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+  var m = /^'?(\d{4}-\d\d-\d\d)/.exec(String(v));
+  return m ? m[1] : '';
+}
