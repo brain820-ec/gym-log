@@ -1,6 +1,6 @@
 // Opens instantly from the saved copy, then refreshes that copy for next time.
-const CACHE = 'gym-log-1.2.0';
-const FILES = ['./', 'index.html', 'style.css', 'theme.js', 'app.js', 'logo.svg', 'gorilla.svg', 'gorilla-face.svg',
+const CACHE = 'gym-log-1.3.0';
+const FILES = ['./', 'index.html', 'style.css', 'theme.js', 'app.js', 'body.js', 'logo.svg', 'gorilla.svg', 'gorilla-face.svg',
   'fonts/barlow-latin-400-normal.woff2', 'fonts/barlow-latin-600-normal.woff2', 'fonts/barlow-condensed-latin-600-normal.woff2', 'fonts/barlow-condensed-latin-700-normal.woff2', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()

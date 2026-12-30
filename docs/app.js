@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const STORE = 'gymlog3';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -207,6 +207,43 @@ async function keepAwake() {
   else { wake?.release().catch(() => {}); wake = null; }
 }
 
+/* ---------- muscles worked ---------- */
+// body.js draws the map and the finishing animation. Everything else works without it.
+{ const s = document.createElement('script'); s.src = 'body.js'; s.onload = () => { if (tab === 'history' && !document.activeElement?.matches('input,select')) render(); }; document.head.append(s); }
+const muscleScore = list => Body.score(list, name => S.exercises.find(x => x.name === name)?.group);
+function lastWeek() {
+  const from = new Date(); from.setDate(from.getDate() - 6);
+  return S.workouts.filter(w => w.date >= localDay(from) && w.date <= localDay(new Date()));
+}
+/** A small body map with a line of text. Tap it for the full size and the sets per muscle. */
+function muscleCard(of) {
+  if (!self.Body) return '';
+  const list = of === 'week' ? lastWeek() : [S.edit], { sets } = muscleScore(list), top = Body.ranked(sets).slice(0, 3).map(x => x[0]), not = Body.untouched(sets);
+  const text = of === 'week' ? !list.length ? 'No workouts yet.' : `${list.length} workout${list.length > 1 ? 's' : ''}.${not.length ? ` Not trained: ${not.join(', ').toLowerCase()}.` : ' You have trained everything.'}` : top.length ? `Mostly ${top.join(', ').toLowerCase()}.` : 'Nothing to show for these exercises.';
+  return `<button class="body" data-a="muscles" data-of="${of}">${Body.maps(sets)}<span><b>${of === 'week' ? 'Last 7 days' : 'Muscles worked'}</b><span class="mute">${text}</span></span></button>`;
+}
+const musclesFull = list => { const { sets, missing } = muscleScore(list);
+  return `${Body.maps(sets)}${Body.bars(sets)}${missing.length ? `<p class="mute">Not on the map: ${esc(missing.join(', '))}. To add ${missing.length > 1 ? 'them' : 'it'}, type the main muscle in the Group column of your sheet's Exercises tab.</p>` : ''}`; };
+const show = document.createElement('dialog'); show.id = 'show'; document.body.append(show);
+let beating = null;
+show.addEventListener('close', () => { beating?.stop(); beating = null; show.className = ''; show.innerHTML = ''; });
+/** The gorilla beats its chest, then the totals appear and the muscles light up. */
+async function celebrate(w) {
+  const done = w.exercises.flatMap(x => x.sets), lifted = w.exercises.filter(x => x.kind === 'Weight and reps').flatMap(x => x.sets).reduce((n, s) => n + s.w * s.r, 0);
+  const far = done.reduce((n, s) => n + (+s.d || 0), 0), min = Math.max(1, Math.round((new Date(w.endedAt) - new Date(w.startedAt)) / 6e4)), du = shownUnit('km');
+  const facts = [lifted && [Math.round(S.unit === 'lb' ? lifted * LB : lifted), S.unit + ' lifted'], far && [round(far / METRES[du], 1), du], [done.length, `set${done.length > 1 ? 's' : ''}`], [min, 'min']].filter(Boolean);
+  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  show.className = 'party'; show.setAttribute('aria-label', 'Workout finished');
+  show.innerHTML = `<svg class="scene" viewBox="0 0 360 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg><div class="after" hidden><h1>${esc(w.name)} done</h1><dl>${facts.map(([n, t]) => `<div><dd>${n.toLocaleString()}</dd><dt>${t}</dt></div>`).join('')}</dl>${musclesFull([w])}<button class="pri wide" data-a="show-close">Done</button></div>`;
+  show.showModal();
+  const after = show.querySelector('.after'), parts = [...after.querySelectorAll('.m')], final = parts.map(p => p.getAttribute('class'));
+  if (!calm) { parts.forEach(p => p.setAttribute('class', 'm l0')); beating = Body.beat(show.querySelector('.scene')); await beating.over; beating = null; }
+  if (!show.open || !after.isConnected) return;
+  show.querySelector('.scene').remove(); after.hidden = false; after.querySelector('button').focus({ preventScroll: true });
+  if (!calm) [1, 2, 3].forEach(l => setTimeout(() => parts.forEach((p, i) => { if (final[i] === 'm l' + l) p.setAttribute('class', final[i]); }), 150 + l * 230));
+}
+show.addEventListener('click', () => beating?.stop());
+
 /* ---------- screens ---------- */
 /** The one measure a routine sets a target for. */
 const targetOf = kind => ['d', 't', 'r'].find(m => KINDS[kind].includes(m));
@@ -243,7 +280,7 @@ const views = {
   history() {
     if (S.edit) return editor(S.edit, true);
     const list = newest();
-    return `<h1>History</h1>${syncStatus()}${S.sheetUrl ? `<a class="link" href="${esc(S.sheetUrl)}" target="_blank" rel="noopener">Open Google Sheet</a>` : ''}${list.length ? '' : '<div class="empty"><img src="gorilla-face.svg" alt=""><h2>Nothing logged yet</h2><p class="mute">Finished workouts appear here.</p></div>'}
+    return `<h1>History</h1>${syncStatus()}${S.sheetUrl ? `<a class="link" href="${esc(S.sheetUrl)}" target="_blank" rel="noopener">Open Google Sheet</a>` : ''}${list.length ? muscleCard('week') : '<div class="empty"><img src="gorilla-face.svg" alt=""><h2>Nothing logged yet</h2><p class="mute">Finished workouts appear here.</p></div>'}
       ${list.map(w => `<button class="tap" data-a="open" data-id="${esc(w.id)}"><b>${esc(w.name)}</b><span class="mute">${niceDay(w.date)}</span>${syncMark(!w.dirty)}
         ${w.exercises.map((x, k) => `${k ? '<br>' : ''}${esc(x.name)} <span class="mute">${esc(setsText(x.sets, x.kind, x.name))}</span>`).join('')}</button>`).join('')}`;
   },
@@ -286,7 +323,7 @@ const views = {
 };
 function editor(w, past) {
   return `<label class="first">Workout name<input data-f="w-name" value="${esc(w.name)}"></label>
-    ${past ? `<label>Date<input type="date" data-f="w-date" value="${esc(w.date)}"></label>` : `<p class="mute">Started ${new Date(w.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Tap a set number to mark a warm-up.</p>`}
+    ${past ? `<label>Date<input type="date" data-f="w-date" value="${esc(w.date)}"></label>${muscleCard('edit')}` : `<p class="mute">Started ${new Date(w.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Tap a set number to mark a warm-up.</p>`}
     ${w.exercises.map((x, i) => {
       const prev = previous(x.name, w, x.kind), has = m => KINDS[x.kind].includes(m), du = unitOf(x.name, x.kind); let n = 0;
       return `<section class="card"><div class="row"><h2 class="grow">${esc(x.name)}</h2><button class="txt bad" data-a="x-rm" data-i="${i}" aria-label="Remove ${esc(x.name)}">Remove</button></div>
@@ -314,14 +351,16 @@ function render() {
   $('#main').innerHTML = views[tab]();
   $('#nav').innerHTML = ['workout', 'history', 'routines', 'settings'].map(t => `<button data-a="tab" data-t="${t}" ${t === tab ? 'aria-current="page"' : ''}>${icons[t]}${t[0].toUpperCase() + t.slice(1)}</button>`).join('');
 }
+let pickedMuscle; // chosen by hand for a new exercise, otherwise guessed from its name
 function openPicker() {
+  pickedMuscle = undefined;
   $('#picker').innerHTML = '<div class="row"><input class="grow" id="find" placeholder="Search or type a new exercise" aria-label="Search exercises"><button data-a="p-close">Close</button></div><div class="list"></div>';
   drawPicker(); $('#picker').showModal();
 }
 function drawPicker() {
   const q = $('#find').value.trim(), hit = S.exercises.filter(x => (x.name + ' ' + x.group).toLowerCase().includes(q.toLowerCase()));
   const exact = S.exercises.some(x => x.name.toLowerCase() === q.toLowerCase());
-  $('#picker .list').innerHTML = (q && !exact ? `<fieldset><legend>Add “${esc(q)}”. What does it track?</legend>${Object.keys(KINDS).map(k => `<button data-a="p-new" data-kind="${k}">${k}</button>`).join('')}</fieldset>` : '') +
+  $('#picker .list').innerHTML = (q && !exact ? `<fieldset><legend>Add “${esc(q)}”. What does it track?</legend>${self.Body ? `<label class="kind">Main muscle <select id="muscle"><option value="">Not sure</option>${Body.muscles.map(m => `<option ${m === (pickedMuscle ?? Body.worked(q)[0]) ? 'selected' : ''}>${m}</option>`).join('')}</select></label>` : ''}${Object.keys(KINDS).map(k => `<button data-a="p-new" data-kind="${k}">${k}</button>`).join('')}</fieldset>` : '') +
     hit.map(x => `<button data-a="p-add" data-n="${esc(x.name)}">${esc(x.name)} <span class="mute">${esc([x.group, x.kind].filter(Boolean).join(' · '))}</span></button>`).join('');
 }
 function choose(name) {
@@ -346,7 +385,7 @@ const act = {
   'p-close'() { $('#picker').close(); return false; },
   'p-add'(d) { choose(d.n); },
   'p-new'(d) {
-    const x = { name: $('#find').value.trim().replace(/"/g, ''), group: '', kind: d.kind, unit: '' };
+    const x = { name: $('#find').value.trim().replace(/"/g, ''), group: $('#muscle')?.value || '', kind: d.kind, unit: '' };
     if (!x.name) return;
     S.exercises.push(x); S.newExercises.push(x); choose(x.name);
   },
@@ -388,8 +427,15 @@ const act = {
     if (!n) { toast('Tick at least one set, or discard the workout'); return false; }
     if (n < all && !confirm(`${all - n} set${all - n > 1 ? 's are' : ' is'} not ticked and won't be saved. Finish anyway?`)) return false;
     w.endedAt = new Date().toISOString(); store(w); S.active = null; restEnd = 0; keepAwake(); tab = 'history'; toTop();
-    toast('Workout saved'); setTimeout(sync);
+    if (self.Body) celebrate(w); else toast('Workout saved');
+    setTimeout(sync);
   },
+  muscles(d) {
+    show.setAttribute('aria-label', 'Muscles worked');
+    show.innerHTML = `<div class="row"><h2 class="grow">${d.of === 'week' ? 'Last 7 days' : 'Muscles worked'}</h2><button data-a="show-close">Close</button></div>${musclesFull(d.of === 'week' ? lastWeek() : [S.edit])}<p class="mute">Solid means worked hardest. A set counts fully for the main muscle and half for the ones that help.</p>`;
+    show.showModal(); return false;
+  },
+  'show-close'() { show.close(); return false; },
   discard() { if (!confirm('Discard this workout? It cannot be recovered.')) return false; S.active = null; restEnd = 0; keepAwake(); },
   open(d) { S.edit = clone(S.workouts.find(w => w.id === d.id)); toTop(); },
   'e-save'() {
@@ -469,6 +515,7 @@ function remember(name, change) {
 document.addEventListener('input', e => {
   const t = e.target, { f, i, j } = t.dataset;
   if (t.id === 'find') return drawPicker();
+  if (t.id === 'muscle') { pickedMuscle = t.value; return; }
   if (!f) return;
   const w = current(), v = t.value;
   if (f === 's-w') w.exercises[i].sets[j].w = readWeight(v);

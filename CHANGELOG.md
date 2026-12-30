@@ -2,6 +2,14 @@
 
 Every release says whether people need to change anything in their Google Sheet.
 
+## 1.3.0 (2026-12-30)
+
+- A chest-beating gorilla when you finish a workout, followed by your totals and the muscles you worked. Tap to skip it.
+- A body map of the muscles worked: after a workout, in each workout in History, and for the last 7 days at the top of History.
+- New exercises ask for their main muscle.
+
+**Google Sheet:** no change needed. The main muscle is saved in the existing Group column of the Exercises tab. Type a muscle there to correct an exercise you added earlier.
+
 ## 1.2.0 (2026-12-30)
 
 - − and + buttons for reps (1 at a time) and distance (1 km or 10 m, or 1 mi or 10 yd).
