@@ -2,6 +2,12 @@
 
 Every release says whether people need to change anything in their Google Sheet.
 
+## 1.2.0 (2026-12-30)
+
+- − and + buttons for reps (1 at a time) and distance (1 km or 10 m, or 1 mi or 10 yd).
+
+**Google Sheet:** no change needed.
+
 ## 1.1.0 (2026-12-30)
 
 - − and + buttons beside weight (0.5 kg or 1 lb) and time (1 min and 10 sec) in a workout. Typing still works.

@@ -92,12 +92,13 @@ label.kind select.du{flex:0 0 78px}
 .sync::before{content:"";width:12px;height:12px;border:2px solid currentColor}.sync.in::before{background:currentColor}
 .version{text-align:center;margin-top:28px}
 
-/* − and + sit either side of the box they change */
-.set.open{grid-template-columns:40px 1fr 48px}
-.step{display:flex;flex:1;min-width:0}.step.w{flex:2.2}
-.set .step button{flex:none;width:42px;font-size:26px;background:var(--bg)}.set .step.t button{width:34px}
+/* − and + sit either side of the box they change. The unit goes under the number to leave room for them. */
+.set.open{grid-template-columns:40px 1fr 46px}
+.step{display:flex;flex:1;min-width:0}.step.w{flex:1.25}
+.set .step button{flex:none;width:40px;font-size:26px;background:var(--bg)}
 .set .step button:active{background:var(--ink);color:var(--bg)}
-.step .field{margin:0 -2px;padding:0 5px 0 0;gap:3px}.step .field:focus-within{z-index:1}
-.fields.two{flex-wrap:wrap}.fields.two .times{flex:1 0 100%}
+.step .field{margin:0 -2px;padding:0;flex-direction:column;align-items:stretch;justify-content:center;gap:0}.step .field:focus-within{z-index:1}
+.step .field input{flex:none;width:100%;min-height:28px;height:28px;font-size:24px;text-align:center}.step .field span{font-size:13px;line-height:14px;text-align:center}
+.fields.two{flex-wrap:wrap}.fields.two .times,.fields.two>.step{flex:1 0 100%}
+@media(max-width:389px){.set .step button{width:37px}}
 @media(max-width:369px){.set.open .fields,.set.open .times{flex-wrap:wrap}.set.open .step{flex:1 0 100%}}
-@media(min-width:370px) and (max-width:419px){.set.open .field input{font-size:22px}.set.open .field span{font-size:13px}.set .step button{width:38px}.set .step.t button{width:31px}.step .field{padding-right:4px;gap:2px}}
