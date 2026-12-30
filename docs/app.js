@@ -1,4 +1,5 @@
 'use strict';
+const VERSION = '1.0.0';
 const STORE = 'gymlog3';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -273,7 +274,8 @@ const views = {
       ${choice('Distance', 'distance', [['metric', 'km and m'], ['imperial', 'mi and yd']])}
       ${choice('Time', 'time', [['min', 'min and sec'], ['sec', 'sec only']])}
       <p class="mute">Change these any time and your history converts too. Your sheet always stores kg, metres and seconds.</p></div>
-      <button class="txt bad wide" data-a="erase">Erase this phone's data</button>`;
+      <button class="txt bad wide" data-a="erase">Erase this phone's data</button>
+      <p class="version mute">Gym Log v${VERSION}</p>`;
   }
 };
 function editor(w, past) {
