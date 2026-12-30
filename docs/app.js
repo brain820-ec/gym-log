@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const STORE = 'gymlog3';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -43,11 +43,17 @@ function setsText(sets, kind, name) {
 /** A number box with its unit printed inside it. */
 const field = (value, unit, label, attrs, mode = 'numeric') =>
   `<label class="field"><input inputmode="${mode}" autocomplete="off" aria-label="${esc(label)}" ${attrs} value="${esc(value ?? '')}"><span aria-hidden="true">${unit}</span></label>`;
-const timeFields = (t, label, attrs) => {
-  const blank = t === '' || t == null;
-  if (S.time === 'sec') return `<div class="times">${field(blank ? '' : round(t, 1), 'sec', label + ', in seconds', `${attrs} placeholder="0"`)}</div>`;
-  return `<div class="times">${field(blank ? '' : Math.floor(t / 60) || '', 'min', label + ', minutes', `${attrs} placeholder="0"`)}${field(blank ? '' : round(t % 60, 1), 'sec', label + ', seconds', `${attrs} placeholder="0"`)}</div>`;
+/** What the time boxes show: [seconds] or [minutes, seconds]. */
+const timeParts = t => t === '' || t == null ? ['', ''].slice(S.time === 'sec') : S.time === 'sec' ? [round(t, 1)] : [Math.floor(t / 60) || '', round(t % 60, 1)];
+/** wrap(box, amount, unit) can add − and + buttons around each box. */
+const timeFields = (t, label, attrs, wrap = box => box) => {
+  const at = `${attrs} placeholder="0"`, [a, b] = timeParts(t);
+  return `<div class="times">${S.time === 'sec' ? wrap(field(a, 'sec', label + ', in seconds', at), 10, 'seconds')
+    : wrap(field(a, 'min', label + ', minutes', at), 60, 'minute') + wrap(field(b, 'sec', label + ', seconds', at), 10, 'seconds')}</div>`;
 };
+/** A box between − and + buttons. "by" is in the unit shown for weight, and in seconds for time. */
+const stepper = (m, at, set) => (box, by, unit) => { const n = `${by === 60 ? 1 : by} ${unit}, set ${set}`;
+  return `<div class="step ${m}"><button data-a="s-step" ${at} data-m="${m}" data-by="${-by}" aria-label="Take off ${n}">−</button>${box}<button data-a="s-step" ${at} data-m="${m}" data-by="${by}" aria-label="Add ${n}">+</button></div>`; };
 function readTime(input) {
   const [s, m = ''] = [...input.closest('.times').querySelectorAll('input')].map(x => num(x.value)).reverse();
   return m === '' && s === '' ? '' : (+m || 0) * 60 + (+s || 0);
@@ -96,7 +102,7 @@ const current = () => S.edit || S.active;
 const newest = () => [...S.workouts].sort((a, b) => (b.date + b.startedAt).localeCompare(a.date + a.startedAt));
 function previous(name, w, kind) {
   for (const old of newest()) {
-    if (old.id === w.id || old.date + old.startedAt > w.date + w.startedAt) continue;
+    if (old.id === w.id || (w === S.edit && old.date + old.startedAt > w.date + w.startedAt)) continue;
     const sets = old.exercises.filter(x => x.name === name && x.kind === kind).flatMap(x => x.sets).filter(s => s.type !== 'Warm-up');
     if (sets.length) return sets;
   }
@@ -286,9 +292,11 @@ function editor(w, past) {
       return `<section class="card"><div class="row"><h2 class="grow">${esc(x.name)}</h2><button class="txt bad" data-a="x-rm" data-i="${i}" aria-label="Remove ${esc(x.name)}">Remove</button></div>
       ${tracksRow(x.name, x.kind, metricUnit(x.name, x.kind), 'x', i)}
       ${prev.length ? `<p class="mute">Last time: ${esc(setsText(prev, x.kind, x.name))}</p>` : ''}
-      ${x.sets.map((s, j) => { const l = s.type === 'Warm-up' ? 'W' : ++n, at = `data-i="${i}" data-j="${j}"`; return `<div class="set ${s.done ? 'done' : ''}">
+      ${x.sets.map((s, j) => { const l = s.type === 'Warm-up' ? 'W' : ++n, at = `data-i="${i}" data-j="${j}"`, w0 = field(showWeight(s.w), S.unit, `Weight in ${S.unit}, set ${l}`, `data-f="s-w" ${at}`, 'decimal');
+        // A ticked set has no buttons, so a stray tap cannot change it. Its boxes can still be typed in.
+        return `<div class="set ${s.done ? 'done' : 'open'}">
         <button data-a="s-type" ${at} aria-label="Set ${l}, ${s.type}. Tap to change type">${l}</button>
-        <div class="fields">${has('w') ? field(showWeight(s.w), S.unit, `Weight in ${S.unit}, set ${l}`, `data-f="s-w" ${at}`, 'decimal') : ''}${has('r') ? field(s.r, 'reps', `Reps, set ${l}`, `data-f="s-r" ${at}`) : ''}${has('d') ? field(showDistance(s.d, du), du, `Distance in ${du}, set ${l}`, `data-f="s-d" ${at}`, 'decimal') : ''}${has('t') ? timeFields(s.t, `Time, set ${l}`, `data-f="time" data-k="set" ${at}`) : ''}</div>
+        <div class="fields ${!s.done && has('t') && KINDS[x.kind].length > 1 ? 'two' : ''}">${has('w') ? s.done ? w0 : stepper('w', at, l)(w0, S.unit === 'lb' ? 1 : .5, S.unit) : ''}${has('r') ? field(s.r, 'reps', `Reps, set ${l}`, `data-f="s-r" ${at}`) : ''}${has('d') ? field(showDistance(s.d, du), du, `Distance in ${du}, set ${l}`, `data-f="s-d" ${at}`, 'decimal') : ''}${has('t') ? timeFields(s.t, `Time, set ${l}`, `data-f="time" data-k="set" ${at}`, s.done ? undefined : stepper('t', at, l)) : ''}</div>
         <button class="tick" data-a="s-done" ${at} aria-pressed="${s.done}" aria-label="Set ${l} done">✓</button></div>`; }).join('')}
       <div class="row"><button class="txt" data-a="s-add" data-i="${i}">Add set</button>${x.sets.length > 1 ? `<button class="txt" data-a="s-rm" data-i="${i}">Remove last set</button>` : ''}</div>
       <input aria-label="Notes for ${esc(x.name)}" placeholder="Notes" data-f="x-notes" data-i="${i}" value="${esc(x.notes)}"></section>`;
@@ -350,6 +358,22 @@ const act = {
     x.sets.push(s);
   },
   's-rm'(d) { current().exercises[d.i].sets.pop(); },
+  's-step'(d, button) {
+    const s = current().exercises[d.i].sets[d.j], by = +d.by, row = button.closest('.set');
+    if (d.m === 'w') {
+      const now = showWeight(s.w);
+      if (now === '' && by < 0) return false;
+      s.w = readWeight(Math.max(0, round(+now + by, 2)));
+      row.querySelector('[data-f=s-w]').value = showWeight(s.w);
+    } else {
+      const now = +s.t || 0;
+      if (now + by < 0 && by === -60) return false;        // under a minute left: keep the seconds
+      if (!now && by < 0) return false;
+      s.t = Math.max(0, now + by);
+      const parts = timeParts(s.t); row.querySelectorAll('[data-f=time]').forEach((box, k) => { box.value = parts[k]; });
+    }
+    save(); return false;                                  // boxes updated in place, so quick repeated taps never miss
+  },
   's-done'(d) {
     const w = current(), x = w.exercises[d.i], s = x.sets[d.j];
     if (s.done) { s.done = false; return; }
@@ -419,12 +443,14 @@ const act = {
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]');
-  if (b && act[b.dataset.a](b.dataset) !== false) { save(); render(); }
+  if (b && act[b.dataset.a](b.dataset, b) !== false) { save(); render(); }
 });
 function setKind(x, kind) {
   if (x.sets.some(s => s.done) && !confirm('The ticked sets will need checking and ticking again. Continue?')) return;
   x.kind = kind;
   x.sets.forEach(s => { s.done = false; ['w', 'r', 't', 'd'].forEach(m => { if (KINDS[kind].includes(m)) s[m] ??= ''; else delete s[m]; }); });
+  const prev = previous(x.name, current(), kind);       // fill what is now blank from the last time it was tracked this way
+  if (prev.length) x.sets.forEach((s, i) => KINDS[kind].forEach(m => { if (s[m] === '') s[m] = (prev[i] || prev[prev.length - 1])[m] ?? ''; }));
   if (S.edit) return; // correcting an old workout does not change the exercise from now on
   remember(x.name, { kind });
 }

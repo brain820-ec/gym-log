@@ -29,6 +29,7 @@ Any other static HTTPS host works too: upload the contents of `docs`.
 ## Good to know
 
 - Every exercise tracks one of: weight and reps, reps only, time only, weight and time, distance and time, distance only, or weight and distance. Change it with **Tracks** under the exercise during a workout, when editing a routine, or in the Exercises tab.
+- Weights, reps, times and distances start as what you did last time. Use **−** and **+** to change weight by 0.5 kg (or 1 lb) and time by 1 min or 10 sec, or type in the box.
 - For distance, pick m or km (yd or mi in imperial) beside **Tracks**. Each exercise remembers its own.
 - **Settings > Units** sets kg or lb, km and m or mi and yd, and minutes and seconds or seconds only.
 - The sheet always uses kg, seconds and metres, as the headings say. Changing units in the app only converts what you see and type, including your history.
