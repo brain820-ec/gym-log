@@ -116,3 +116,4 @@ button.body:active{background:none;color:inherit}
 .after{max-width:560px;margin:auto;padding:calc(env(safe-area-inset-top) + 24px) 16px calc(env(safe-area-inset-bottom) + 24px)}.after h1{overflow-wrap:anywhere}
 .after dl{display:flex;gap:10px;margin:14px 0 0}.after dl div{flex:1 1 auto}.after dd{margin:0;font:700 36px/1 var(--caps);font-variant-numeric:tabular-nums}.after dt{font-size:14px;color:var(--mute)}
 .after .maps svg{max-width:210px}
+#helps{margin:0 0 10px}#helps:empty{display:none}

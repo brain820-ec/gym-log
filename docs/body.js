@@ -21,14 +21,14 @@ const figure = (parts, level, label) => { const h = half(parts, level); return `
 /* ---------- which muscles an exercise works: the first is the main one, the rest help ---------- */
 const known = {
   'Bench Press': ['Chest', 'Triceps', 'Shoulders'], 'Incline Dumbbell Press': ['Chest', 'Shoulders', 'Triceps'], 'Cable Fly': ['Chest', 'Shoulders'],
-  'Overhead Press': ['Shoulders', 'Triceps', 'Traps'], 'Lateral Raise': ['Shoulders', 'Traps'], 'Face Pull': ['Shoulders', 'Upper back', 'Traps'],
+  'Overhead Press': ['Shoulders', 'Triceps', 'Traps'], 'Lateral Raise': ['Shoulders', 'Traps'], 'Face Pull': ['Upper back', 'Shoulders', 'Traps'],
   'Pull Up': ['Lats', 'Biceps', 'Upper back', 'Forearms'], 'Lat Pulldown': ['Lats', 'Biceps', 'Upper back'], 'Barbell Row': ['Upper back', 'Lats', 'Biceps', 'Lower back'],
-  'Seated Cable Row': ['Upper back', 'Lats', 'Biceps'], Deadlift: ['Lower back', 'Glutes', 'Hamstrings', 'Traps', 'Quads', 'Forearms'],
+  'Seated Cable Row': ['Upper back', 'Lats', 'Biceps'], Deadlift: ['Glutes', 'Lower back', 'Hamstrings', 'Traps', 'Quads', 'Forearms'],
   Squat: ['Quads', 'Glutes', 'Adductors', 'Lower back'], 'Leg Press': ['Quads', 'Glutes', 'Adductors'], 'Romanian Deadlift': ['Hamstrings', 'Glutes', 'Lower back'],
   'Leg Curl': ['Hamstrings', 'Calves'], 'Leg Extension': ['Quads'], 'Hip Thrust': ['Glutes', 'Hamstrings'], 'Calf Raise': ['Calves'],
   'Bicep Curl': ['Biceps', 'Forearms'], 'Tricep Pushdown': ['Triceps'], Plank: ['Abs', 'Shoulders'], 'Cable Crunch': ['Abs'],
   'Treadmill Run': ['Quads', 'Calves', 'Hamstrings', 'Glutes'], 'Exercise Bike': ['Quads', 'Hamstrings', 'Glutes', 'Calves'],
-  'Rowing Machine': ['Upper back', 'Quads', 'Lats', 'Biceps', 'Hamstrings'], 'Farmers Carry': ['Forearms', 'Traps', 'Abs']
+  'Rowing Machine': ['Quads', 'Upper back', 'Lats', 'Biceps', 'Hamstrings'], 'Farmers Carry': ['Forearms', 'Traps', 'Abs']
 };
 // For exercises people add themselves. The first match wins, so the more specific names come first.
 const guesses = [
@@ -41,14 +41,16 @@ const guesses = [
   [/plank|crunch|sit.?up|\babs?\b|core|(leg|knee) raise|twist|hollow/, 'Plank'], [/bike|cycl|spin/, 'Exercise Bike'], [/\brun|treadmill|jog|sprint|walk|stair|elliptical|cross.?trainer/, 'Treadmill Run'], [/carry/, 'Farmers Carry']
 ];
 const guess = name => { const g = guesses.find(([re]) => re.test(name.toLowerCase())); return !g ? [] : Array.isArray(g[1]) ? g[1] : known[g[1]]; };
-/** A muscle named in the sheet's Group column beats a guess from the name. A broad group ("Legs") is the last resort. */
+// Every sheet starts with "Shoulders" beside Face Pull, so there it is the broad group and not someone's correction.
+const starting = { 'Face Pull': 'shoulders' };
+/** The main muscle, then the ones that help. A muscle named in the sheet's "Muscle group" column becomes the main one and
+    the rest still help. A broad group ("Legs") is only used when the name says nothing better. */
 function worked(name, group = '') {
-  if (known[name]) return known[name];
-  const same = list => list.find(m => m.toLowerCase() === group.trim().toLowerCase()), g = guess(name), area = same(Object.keys(areas));
-  const one = same(muscles.filter(m => !areas[m]));          // "Chest" and "Shoulders" are both a muscle and an area: let the name add detail
-  if (one) return [one, ...(g[0] === one ? g.slice(1) : [])];
-  if (area && !(g.length && areas[area].includes(g[0]))) return areas[area].slice(0, 3);
-  return g;
+  const typed = group.trim().toLowerCase(), same = list => list.find(m => m.toLowerCase() === typed), base = known[name] || guess(name);
+  const main = starting[name] === typed ? undefined : same(muscles), area = same(Object.keys(areas));
+  if (main) return [main, ...base.filter(m => m !== main)];
+  if (!known[name] && area && !areas[area].includes(base[0])) return areas[area].slice(0, 3);
+  return base;
 }
 /** Ticked sets per muscle, leaving out warm-ups: 1 for the main muscle, half for the ones that help. */
 function score(workouts, groupOf) {

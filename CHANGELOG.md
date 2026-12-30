@@ -2,13 +2,21 @@
 
 Every release says whether people need to change anything in their Google Sheet.
 
+## 1.4.0 (2026-12-30)
+
+- Deadlift now counts mainly towards glutes, Rowing Machine towards quads, and Face Pull towards upper back.
+- A muscle typed in the sheet's Muscle group column sets the main muscle for any exercise, including the built-in ones.
+- Adding an exercise shows which other muscles it works. Changing its main muscle no longer drops them.
+
+**Google Sheet:** no change needed.
+
 ## 1.3.0 (2026-12-30)
 
 - A chest-beating gorilla when you finish a workout, followed by your totals and the muscles you worked. Tap to skip it.
 - A body map of the muscles worked: after a workout, in each workout in History, and for the last 7 days at the top of History.
 - New exercises ask for their main muscle.
 
-**Google Sheet:** no change needed. The main muscle is saved in the existing Group column of the Exercises tab. Type a muscle there to correct an exercise you added earlier.
+**Google Sheet:** no change needed. The main muscle is saved in the existing Muscle group column of the Exercises tab. Type a muscle there to correct an exercise you added earlier.
 
 ## 1.2.0 (2026-12-30)
 

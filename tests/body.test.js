@@ -7,9 +7,18 @@ test('every built-in exercise is on the map, and every muscle can be drawn', () 
   muscles.forEach(m => assert.ok(maps({}).includes(`data-n="${m}"`), m));
 });
 test('added exercises are guessed from the name, unless the sheet says otherwise', () => {
-  const cases = { 'Hammer Curl': 'Biceps', 'Lying Leg Curl': 'Hamstrings', 'Goblet Squat': 'Quads', 'Push Ups': 'Chest', 'Dumbbell Shoulder Press': 'Shoulders', 'Chin Up': 'Lats', 'Dumbbell Row': 'Upper back', 'Skull Crusher': 'Triceps', 'Hanging Leg Raise': 'Abs', 'Outdoor Run': 'Quads', 'Bulgarian Split Squat': 'Quads', 'Seated Calf Raise': 'Calves', 'Sumo Deadlift': 'Lower back', 'Rear Delt Fly': 'Shoulders', 'Leg Press Calf Raise': 'Calves', 'Crunches': 'Abs', 'Upright Row': 'Shoulders', 'Hanging Knee Raise': 'Abs', 'Throwing': undefined };
+  const cases = { 'Hammer Curl': 'Biceps', 'Lying Leg Curl': 'Hamstrings', 'Goblet Squat': 'Quads', 'Push Ups': 'Chest', 'Dumbbell Shoulder Press': 'Shoulders', 'Chin Up': 'Lats', 'Dumbbell Row': 'Upper back', 'Skull Crusher': 'Triceps', 'Hanging Leg Raise': 'Abs', 'Outdoor Run': 'Quads', 'Bulgarian Split Squat': 'Quads', 'Seated Calf Raise': 'Calves', 'Sumo Deadlift': 'Glutes', 'Rear Delt Fly': 'Shoulders', 'Leg Press Calf Raise': 'Calves', 'Crunches': 'Abs', 'Upright Row': 'Shoulders', 'Hanging Knee Raise': 'Abs', 'Throwing': undefined };
   for (const [n, m] of Object.entries(cases)) assert.equal(first(n), m, n);
   assert.equal(first('Hammer Curl', 'forearms'), 'Forearms'); assert.equal(first('Thing', 'Legs'), 'Quads'); assert.equal(first('Thing', ''), undefined); assert.equal(first('Thing', 'Chest'), 'Chest');
+});
+test('a muscle in the sheet sets the main one and the rest still help', () => {
+  const list = (n, g) => worked(n, g).join();
+  assert.equal(list('Goblet Squat'), 'Quads,Glutes,Adductors,Lower back'); assert.equal(list('Goblet Squat', 'Glutes'), 'Glutes,Quads,Adductors,Lower back');
+  assert.equal(list('Lat Pulldown', ' upper back '), 'Upper back,Lats,Biceps'); assert.equal(list('Thing', 'Glutes'), 'Glutes');
+  // the groups every sheet starts with leave the built-in choices alone
+  const seeds = /var SEED_EX = (\[[\s\S]*?\n\])/.exec(fs.readFileSync(path.join(__dirname, '../google-sheet/Code.gs'), 'utf8'))[1];
+  for (const [n, g] of vm.runInNewContext(seeds)) assert.equal(list(n, g), list(n), n);
+  assert.deepEqual(['Deadlift', 'Rowing Machine', 'Face Pull'].map(n => first(n)), ['Glutes', 'Quads', 'Upper back']);
 });
 test('warm-ups and unticked sets do not count', () => {
   const s = (done, type) => ({ done, type }), r = score([{ exercises: [{ name: 'Bench Press', sets: [s(true, 'Warm-up'), s(true, 'Working'), s(true, 'Working'), s(false, 'Working')] }] }], () => '');

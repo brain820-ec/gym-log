@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const STORE = 'gymlog3';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -223,7 +223,7 @@ function muscleCard(of) {
   return `<button class="body" data-a="muscles" data-of="${of}">${Body.maps(sets)}<span><b>${of === 'week' ? 'Last 7 days' : 'Muscles worked'}</b><span class="mute">${text}</span></span></button>`;
 }
 const musclesFull = list => { const { sets, missing } = muscleScore(list);
-  return `${Body.maps(sets)}${Body.bars(sets)}${missing.length ? `<p class="mute">Not on the map: ${esc(missing.join(', '))}. To add ${missing.length > 1 ? 'them' : 'it'}, type the main muscle in the Group column of your sheet's Exercises tab.</p>` : ''}`; };
+  return `${Body.maps(sets)}${Body.bars(sets)}${missing.length ? `<p class="mute">Not on the map: ${esc(missing.join(', '))}. To add ${missing.length > 1 ? 'them' : 'it'}, type the main muscle in the Muscle group column of your sheet's Exercises tab.</p>` : ''}`; };
 const show = document.createElement('dialog'); show.id = 'show'; document.body.append(show);
 let beating = null;
 show.addEventListener('close', () => { beating?.stop(); beating = null; show.className = ''; show.innerHTML = ''; });
@@ -360,8 +360,15 @@ function openPicker() {
 function drawPicker() {
   const q = $('#find').value.trim(), hit = S.exercises.filter(x => (x.name + ' ' + x.group).toLowerCase().includes(q.toLowerCase()));
   const exact = S.exercises.some(x => x.name.toLowerCase() === q.toLowerCase());
-  $('#picker .list').innerHTML = (q && !exact ? `<fieldset><legend>Add “${esc(q)}”. What does it track?</legend>${self.Body ? `<label class="kind">Main muscle <select id="muscle"><option value="">Not sure</option>${Body.muscles.map(m => `<option ${m === (pickedMuscle ?? Body.worked(q)[0]) ? 'selected' : ''}>${m}</option>`).join('')}</select></label>` : ''}${Object.keys(KINDS).map(k => `<button data-a="p-new" data-kind="${k}">${k}</button>`).join('')}</fieldset>` : '') +
+  $('#picker .list').innerHTML = (q && !exact ? `<fieldset><legend>Add “${esc(q)}”. What does it track?</legend>${self.Body ? `<label class="kind">Main muscle <select id="muscle">${Body.worked(q).length ? '' : '<option value="">Not sure</option>'}${Body.muscles.map(m => `<option ${m === (pickedMuscle ?? Body.worked(q)[0]) ? 'selected' : ''}>${m}</option>`).join('')}</select></label><p class="mute" id="helps"></p>` : ''}${Object.keys(KINDS).map(k => `<button data-a="p-new" data-kind="${k}">${k}</button>`).join('')}</fieldset>` : '') +
     hit.map(x => `<button data-a="p-add" data-n="${esc(x.name)}">${esc(x.name)} <span class="mute">${esc([x.group, x.kind].filter(Boolean).join(' · '))}</span></button>`).join('');
+  drawHelps();
+}
+/** Says which other muscles a new exercise will count towards. */
+function drawHelps() {
+  const main = $('#muscle'); if (!main) return;
+  const help = Body.worked($('#find').value.trim(), main.value).slice(1);
+  $('#helps').textContent = help.length ? `Also works: ${help.join(', ')}` : '';
 }
 function choose(name) {
   if (tab === 'routines') routineEdit.r.items.push(draftItem({ name, sets: 3, ...defaultTarget(kindOf(name)) }));
@@ -515,7 +522,7 @@ function remember(name, change) {
 document.addEventListener('input', e => {
   const t = e.target, { f, i, j } = t.dataset;
   if (t.id === 'find') return drawPicker();
-  if (t.id === 'muscle') { pickedMuscle = t.value; return; }
+  if (t.id === 'muscle') { pickedMuscle = t.value; return drawHelps(); }
   if (!f) return;
   const w = current(), v = t.value;
   if (f === 's-w') w.exercises[i].sets[j].w = readWeight(v);
