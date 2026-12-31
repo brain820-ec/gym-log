@@ -38,7 +38,7 @@ test('two phones, two sheets, offline logging, edit, delete, restore', async () 
     assert.ok(await p.evaluate(() => document.fonts.ready.then(() => document.fonts.check('700 20px "Barlow Condensed"'))));
     for (const width of [320, 375, 390, 430]) {                               // nothing runs off the side
       await p.setViewportSize({ width, height: 700 });
-      for (const t of ['Workout', 'History', 'Routines', 'Settings']) { await nav(p, t);
+      for (const t of ['Workout', 'History', 'Routines', 'Classes', 'Settings']) { await nav(p, t);
         assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('main *, nav *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1 || (e.matches('h1,button') && e.scrollWidth > e.clientWidth + 1)).map(e => e.outerHTML.slice(0, 80))), [], `${t} at ${width}px`); }
       if (width === 320) { await nav(p, 'Workout'); await shot(p, 'small'); }
     }

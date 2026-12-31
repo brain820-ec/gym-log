@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.4.2';
+const VERSION = '1.5.0';
 const STORE = 'gymlog3';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -73,6 +73,7 @@ const special = { Plank: ['Time only'], 'Pull Up': ['Reps only'], 'Treadmill Run
 const rt = (name, ...items) => ({ name, items: items.map(([n, sets, reps]) => ({ name: n, sets, reps, time: '', distance: '' })) });
 const fresh = () => ({
   theme: 'auto', cardio: true, unit: 'kg', distance: 'metric', time: 'min', rest: 60, conn: '', sheetUrl: '', lastSync: '', workouts: [], deleted: [], active: null, edit: null, newExercises: [], routinesRev: 0,
+  classes: null, classProblems: [], classFilter: {}, // classes is null until the sheet's script sends a timetable
   exercises: Object.entries(groups).flatMap(([group, ns]) => ns.map(name => ({ name, group, kind: special[name]?.[0] || 'Weight and reps', unit: special[name]?.[1] || '' }))),
   routines: [
     rt('Push', ['Bench Press', 3, 8], ['Overhead Press', 3, 8], ['Lateral Raise', 3, 12], ['Tricep Pushdown', 3, 12]),
@@ -86,7 +87,7 @@ if (!JSON.parse(localStorage.getItem(STORE) || '{"cardio":1}').cardio) { // save
   if (S.rest === 90) S.rest = 60; // the old default
   S.exercises.push(...fresh().exercises.filter(x => x.unit && !S.exercises.some(y => y.name === x.name)));
 }
-let tab = 'workout', routineEdit = null, restEnd = 0, restFull = 1, syncing = false, syncError = '', audio, wake, toastTimer;
+let tab = 'workout', routineEdit = null, filtering = false, restEnd = 0, restFull = 1, syncing = false, syncError = '', audio, wake, toastTimer;
 
 function save() {
   try { localStorage.setItem(STORE, JSON.stringify(S)); }
@@ -167,6 +168,7 @@ async function sync(manual) {
       const waiting = new Set(S.newExercises.map(x => x.name));
       S.exercises = j.exercises.filter(x => !waiting.has(x.name)).concat(S.newExercises);
       if (S.routinesRev === sent.rev) { S.routinesRev = 0; S.routines = j.routines; }
+      S.classes = Array.isArray(j.classes) ? j.classes : null; S.classProblems = j.classProblems || []; // older scripts send neither
       S.sheetUrl = /^https:\/\/docs\.google\.com\//.test(j.sheetUrl) ? j.sheetUrl : '';
       S.lastSync = new Date().toISOString();
       save();
@@ -244,6 +246,53 @@ async function celebrate(w) {
 }
 show.addEventListener('click', () => beating?.stop());
 
+/* ---------- classes ---------- */
+// The timetable comes from the sheet and is never changed here. Days count from Monday = 0.
+// Dates are always written in English, because the shortcut reads them.
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const hm = d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const shortDay = d => `${DAYS[(d.getDay() + 6) % 7].slice(0, 3)} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
+/** The first date of a weekly class whose booking has not opened yet. */
+function nextClass(c, now) {
+  const [h, m] = c.start.split(':');
+  for (let day = now.getDate() + (c.day - (now.getDay() + 6) % 7 + 7) % 7; ; day += 7) {
+    const at = new Date(now.getFullYear(), now.getMonth(), day, h, m), opens = new Date(at - c.ahead * 36e5);
+    if (opens > now) return { ...c, at, opens };
+  }
+}
+const partOfDay = c => c.start < '12' ? 'Morning' : c.start < '17' ? 'Afternoon' : 'Evening';
+const FILTERS = [['name', 'Class', c => c.name], ['day', 'Day', c => DAYS[c.day], DAYS], ['time', 'Time', partOfDay, ['Morning', 'Afternoon', 'Evening']], ['who', 'Instructor', c => c.instructor]];
+/** Every filter with the choices the timetable offers. A saved choice that has left the timetable is ignored. */
+const classFilters = () => FILTERS.map(([key, title, of, order]) => {
+  const found = new Set(S.classes.map(of).filter(Boolean)), options = order ? order.filter(o => found.has(o)) : [...found].sort((a, b) => a.localeCompare(b));
+  return { key, title, of, options, on: options.filter(o => S.classFilter[key]?.includes(o)) };
+});
+/** Opens the "Gym Log Reminder" shortcut with the reminder filled in. */
+const remindLink = c => 'shortcuts://run-shortcut?name=Gym%20Log%20Reminder&input=text&text=' + encodeURIComponent(JSON.stringify({
+  title: `Book ${c.name}, ${shortDay(c.at)} ${hm(c.at)}`, notes: [c.instructor, c.studio].filter(Boolean).join(', '),
+  when: `${c.opens.getDate()} ${MONTHS[c.opens.getMonth()]} ${c.opens.getFullYear()} ${hm(c.opens)}` }));
+function opensHeading(d, now) {
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), day = localDay(d);
+  return 'Booking opens ' + (day === localDay(now) ? 'today' : day === localDay(tomorrow) ? 'tomorrow' : shortDay(d));
+}
+function classList() {
+  const now = new Date(), filters = classFilters(), on = filters.flatMap(f => f.on);
+  const list = S.classes.filter(c => filters.every(f => !f.on.length || f.on.includes(f.of(c)))).map(c => nextClass(c, now)).sort((a, b) => a.opens - b.opens || a.at - b.at || a.name.localeCompare(b.name));
+  const count = `${list.length} class${list.length === 1 ? '' : 'es'}`; let heading = '';
+  return `<div class="row finder"><p class="grow">${on.length ? `<b>${esc(on.join(', '))}</b>` : 'All classes'}</p>${on.length ? '<button class="txt" data-a="c-clear">Clear</button>' : ''}<button data-a="c-filters" aria-expanded="${filtering}">Filters</button></div>
+    ${filtering ? `<div class="filters">${filters.filter(f => f.options.length).map(f => `<fieldset><legend>${f.title}</legend><div class="chips">${f.options.map(o =>
+      `<button data-a="c-filter" data-k="${f.key}" data-v="${esc(o)}" aria-pressed="${f.on.includes(o)}">${esc(o)}</button>`).join('')}</div></fieldset>`).join('')}
+      <button class="pri wide" data-a="c-filters">Show ${count}</button></div>` : ''}
+    ${list.length ? '' : '<p class="mute">No classes match these filters.</p>'}
+    ${list.map(c => { const h = opensHeading(c.opens, now), first = h !== heading; heading = h;
+      return `${first ? `<h2 class="opens">${h}</h2>` : ''}<div class="class"><div><b>${esc(c.name)}</b>${shortDay(c.at)}, ${hm(c.at)}${c.end ? ` to ${esc(c.end)}` : ''}<br><span class="mute">${c.instructor ? esc(c.instructor) + '. ' : ''}Opens at ${hm(c.opens)}.</span></div>
+        <a class="link" href="${esc(remindLink(c))}" aria-label="Remind me to book ${esc(c.name)}, ${shortDay(c.at)} ${hm(c.at)}">Remind me</a></div>`; }).join('')}`;
+}
+// Moves a class on to its next week when its booking opens while the list is on screen.
+let classesShown = '';
+setInterval(() => { if (tab === 'classes' && !document.hidden && views.classes() !== classesShown) render(); }, 15000);
+
 /* ---------- screens ---------- */
 /** The one measure a routine sets a target for. */
 const targetOf = kind => ['d', 't', 'r'].find(m => KINDS[kind].includes(m));
@@ -301,6 +350,12 @@ const views = {
       <button class="pri wide" data-a="r-save">Save routine</button><button class="wide" data-a="r-cancel">Cancel</button>
       ${routineEdit.i >= 0 ? '<button class="txt bad wide" data-a="r-del">Delete routine</button>' : ''}`;
   },
+  classes() {
+    const sheet = S.sheetUrl ? `<a class="link" href="${esc(S.sheetUrl)}" target="_blank" rel="noopener">Open Google Sheet</a>` : '';
+    return '<h1>Classes</h1>' + (!S.conn ? '<p>Your class timetable comes from your Google Sheet.</p><button class="pri wide" data-a="tab" data-t="settings">Connect a sheet</button>'
+      : !S.classes ? `<p>${S.lastSync ? 'Your sheet needs the latest script to show classes. Everything else works without it.' : 'Your timetable appears after the first sync.'}</p>${S.lastSync ? `<p class="mute">In Apps Script, replace the code with the latest Code.gs. Then choose Deploy, Manage deployments, Edit, New version, and sync again.</p>${sheet}` : ''}<button class="wide" data-a="sync">Sync now</button>`
+      : `${S.classProblems.length ? `<div class="err">Not shown, from the Classes tab of your sheet:<br>${S.classProblems.map(esc).join('<br>')}</div>` : ''}${S.classes.length ? classList() : `<p>Fill in the Classes tab of your sheet, then sync.</p>${sheet}<button class="wide" data-a="sync">Sync now</button>`}`);
+  },
   settings() {
     const n = pending();
     return `<h1>Settings</h1><div class="card"><h2>Google Sheet</h2>
@@ -345,11 +400,12 @@ function editor(w, past) {
 const icon = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="${d}"/></svg>`;
 const icons = {
   workout: icon('M2 9v6M6 5v14M18 5v14M22 9v6M6 12h12'), history: icon('M12 3a9 9 0 1 1-9 9M3 5v7h7M12 7v6h5'),
-  routines: icon('M4 4h16v16H4zM8 9h8M8 15h8'), settings: icon('M3 7h9M18 7h3M12 3.5h6v7h-6zM3 17h3M12 17h9M6 13.5h6v7H6z')
+  routines: icon('M4 4h16v16H4zM8 9h8M8 15h8'), classes: icon('M4 5h16v15H4zM4 10h16M8 2v5M16 2v5'), settings: icon('M3 7h9M18 7h3M12 3.5h6v7h-6zM3 17h3M12 17h9M6 13.5h6v7H6z')
 };
 function render() {
   $('#main').innerHTML = views[tab]();
-  $('#nav').innerHTML = ['workout', 'history', 'routines', 'settings'].map(t => `<button data-a="tab" data-t="${t}" ${t === tab ? 'aria-current="page"' : ''}>${icons[t]}${t[0].toUpperCase() + t.slice(1)}</button>`).join('');
+  if (tab === 'classes') classesShown = views.classes();
+  $('#nav').innerHTML = ['workout', 'history', 'routines', 'classes', 'settings'].map(t => `<button data-a="tab" data-t="${t}" ${t === tab ? 'aria-current="page"' : ''}>${icons[t]}${t[0].toUpperCase() + t.slice(1)}</button>`).join('');
 }
 let pickedMuscle; // chosen by hand for a new exercise, otherwise guessed from its name
 function openPicker() {
@@ -386,7 +442,10 @@ const beats = {
 /* ---------- actions ---------- */
 const toTop = () => scrollTo(0, 0);
 const act = {
-  tab(d) { tab = d.t; toTop(); },
+  tab(d) { tab = d.t; filtering = false; toTop(); },
+  'c-filters'() { filtering = !filtering; toTop(); },
+  'c-filter'(d) { const on = S.classFilter[d.k] || []; S.classFilter[d.k] = on.includes(d.v) ? on.filter(v => v !== d.v) : on.concat(d.v); },
+  'c-clear'() { S.classFilter = {}; },
   start(d) { start(d.i === undefined ? null : S.routines[d.i]); toTop(); },
   pick() { openPicker(); return false; },
   'p-close'() { $('#picker').close(); return false; },
@@ -545,6 +604,6 @@ document.addEventListener('input', e => {
 });
 addEventListener('online', () => sync());
 addEventListener('offline', () => { if (tab === 'history' && !S.edit) render(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { keepAwake(); sync(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (tab === 'classes') render(); keepAwake(); sync(); } });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 render(); keepAwake(); sync();

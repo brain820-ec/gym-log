@@ -22,6 +22,7 @@ module.exports = function () {
           setValues(v) { v.forEach((row, i) => { if (typeof arguments[1] === 'undefined' && row.length !== m && m !== 1) throw Error('size'); row.forEach((x, j) => { (g[r - 1 + i] ||= [])[c - 1 + j] = put(x); }); }); return range; },
           setValue(v) { (g[r - 1] ||= [])[c - 1] = put(v); return range; },
           getValues: () => Array.from({ length: n }, (_, i) => Array.from({ length: m }, (_, j) => (g[r - 1 + i] || [])[c - 1 + j] ?? '')),
+          getDisplayValues: () => range.getValues().map(row => row.map(String)),
           clearContent() { for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) if (g[r - 1 + i]) g[r - 1 + i][c - 1 + j] = ''; return range; }
         });
         return range;

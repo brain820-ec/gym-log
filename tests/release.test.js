@@ -8,5 +8,5 @@ test('the version matches everywhere', () => {
 });
 test('Code.gs has not changed without warning people', () => {
   // People run their own copies. If this fails, follow "Google Sheet changes" in CLAUDE.md before updating the fingerprint.
-  assert.equal(crypto.createHash('sha256').update(read('google-sheet/Code.gs')).digest('hex'), '04cfcd702f1aa284b7d10ed9e8780f89de4360fa7ff6c81bd2d9c90f447e0b76');
+  assert.equal(crypto.createHash('sha256').update(read('google-sheet/Code.gs')).digest('hex'), '62fb499369f855d4463565a217c88c8b3e52059a5a53fbeab01a576a19b1d947');
 });

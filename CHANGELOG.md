@@ -2,6 +2,14 @@
 
 Every release says whether people need to change anything in their Google Sheet.
 
+## 1.5.0 (2026-12-31)
+
+- A Classes tab lists your gym's weekly timetable, with the next date of each class that is not open for booking yet, soonest first.
+- Filter classes by name, day, time of day and instructor.
+- "Remind me" adds an Apple Reminder for the moment booking opens, using an iPhone shortcut. The README has the steps to make it.
+
+**Google Sheet:** optional update. To use classes, replace `Code.gs` in Apps Script with the latest, then choose Deploy > Manage deployments > Edit > New version. The next sync adds a Classes tab to fill in. The connection code stays the same. Without the update everything else works as before.
+
 ## 1.4.2 (2026-12-31)
 
 - New sheets start with a specific muscle beside every exercise instead of a broad group.

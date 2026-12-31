@@ -26,6 +26,22 @@ Any other static HTTPS host works too: upload the contents of `docs`.
 2. Open Gym Log **from the new icon** (on iPhone its storage is separate from Safari's).
 3. Copy B4 from the Setup tab in the Google Sheets app, then paste it into **Settings > Connection code** and tap **Connect**.
 
+## 4. Class booking reminders (optional, iPhone)
+
+For gyms that open booking a set time before each class.
+
+1. Fill in the **Classes** tab of your sheet, one row per weekly class. Day, Class and Start are needed. **Book ahead (hours)** is how long before the class booking opens; blank means 48. If the tab is missing, update `Code.gs` (see the end of "Good to know") and sync.
+2. In the iPhone's Shortcuts app, make a shortcut named exactly `Gym Log Reminder` with these actions:
+   1. **Get Dictionary from Input**, using Shortcut Input.
+   2. **Get Dictionary Value** for `title`, then **Set Variable** `Title`.
+   3. **Get Dictionary Value** for `notes` from the same Dictionary, then **Set Variable** `Notes`.
+   4. **Get Dictionary Value** for `when` from the same Dictionary, then **Get Dates from Input**, then **Set Variable** `When`.
+   5. **Show Alert** with `Title` and `When`, keeping the Cancel button.
+   6. **Add New Reminder** named `Title`, with an alert at `When` and `Notes` as its notes.
+3. In the app's **Classes** tab, tap **Remind me** beside a class. Each class shows its next date that is not open for booking yet.
+
+The app only reads the timetable. Change it in the sheet, then sync. Delete reminders you no longer want in Apple Reminders.
+
 ## Good to know
 
 - Every exercise tracks one of: weight and reps, reps only, time only, weight and time, distance and time, distance only, or weight and distance. Change it with **Tracks** under the exercise during a workout, when editing a routine, or in the Exercises tab.

@@ -14,6 +14,8 @@ var FORMAT = 4;
 var SETS_HEAD = ['Date', 'Workout', 'Exercise', 'Tracks', 'Set', 'Set type', 'Weight (kg)', 'Reps', 'Time (seconds)', 'Distance (m)', 'Notes',
   'Est. 1RM (kg)', 'Volume (kg)', 'Week starting', 'Started', 'Finished', 'Workout ID', 'Set ID'];
 var EX_HEAD = ['Exercise', 'Muscle group', 'Tracks', 'Distance unit']; // m for short distances, km for long ones
+var CL_HEAD = ['Day', 'Class', 'Start', 'End', 'Duration (min)', 'Instructor', 'Studio', 'Book ahead (hours)']; // the app only reads this tab
+var DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 var RT_HEAD = ['Routine', 'Exercise', 'Sets', 'Target reps', 'Target time (seconds)', 'Target distance (m)'];
 
 var SEED_EX = [
@@ -39,6 +41,7 @@ function setup() {
   makeTab_(ss, 'Sets', SETS_HEAD, []);
   makeTab_(ss, 'Exercises', EX_HEAD, SEED_EX);
   makeTab_(ss, 'Routines', RT_HEAD, SEED_RT);
+  makeTab_(ss, 'Classes', CL_HEAD, []);
   makeProgress_(ss);
   makeSetupTab_(ss);
 }
@@ -80,6 +83,10 @@ function makeTab_(ss, name, head, rows) {
   }
   if (name === 'Exercises') {
     exerciseMenus_(sh);
+  }
+  if (name === 'Classes') {
+    sh.getRange('A2:A').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(DAYS, true).build());
+    sh.getRange('C2:D').setNumberFormat('@');
   }
   return sh;
 }
@@ -216,10 +223,45 @@ function sync_(req) {
     byName['$' + n].items.push({ name: x, sets: Number(r[2]) || 3, reps: Number(r[3]) || '', time: Number(r[4]) || '', distance: Number(r[5]) || '' });
   });
 
+  var timetable = classes_(ss);
   return {
-    ok: true, format: FORMAT, sheetUrl: ss.getUrl(), workouts: workouts, routines: routines,
+    ok: true, format: FORMAT, classes: timetable.classes, classProblems: timetable.problems, sheetUrl: ss.getUrl(), workouts: workouts, routines: routines,
     exercises: exRows.concat(add).map(function (r) { return { name: str_(r[0]), group: str_(r[1]), kind: kind_(r[2]), unit: dist_(r[3]) }; })
   };
+}
+
+/** The weekly class timetable. A mistake here is reported to the app and never stops workouts from syncing. */
+function classes_(ss) {
+  var out = [], problems = [];
+  try {
+    var sh = makeTab_(ss, 'Classes', CL_HEAD, []);
+    // Displayed text, so a time reads the same whether the cell holds text or a real time.
+    var rows = sh.getRange(1, 1, Math.max(1, sh.getLastRow()), CL_HEAD.length).getDisplayValues();
+    if (rows[0].map(str_).join('|') !== CL_HEAD.join('|')) return { classes: [], problems: ['The headings in the Classes tab have changed. They should be: ' + CL_HEAD.join(', ') + '.'] };
+    rows.slice(1).forEach(function (r, i) {
+      r = r.map(str_);
+      if (!r.join('')) return;
+      var day = r[0].length < 3 ? -1 : DAYS.map(function (d) { return d.toLowerCase().indexOf(r[0].toLowerCase()) === 0; }).indexOf(true);
+      var start = time_(r[2]), ahead = r[7] === '' ? 48 : Number(r[7]), wrong = [];
+      if (day < 0) wrong.push('day');
+      if (!r[1]) wrong.push('class');
+      if (!start) wrong.push('start time');
+      if (!(ahead >= 0 && ahead <= 2000)) wrong.push('book ahead hours');
+      if (wrong.length) problems.push('Row ' + (i + 2) + ': check the ' + wrong.join(', ') + '.');
+      else out.push({ day: day, name: r[1], start: start, end: time_(r[3]), instructor: r[5], studio: r[6], ahead: ahead });
+    });
+  } catch (err) { problems.push('Could not read the Classes tab: ' + String(err && err.message || err)); }
+  return { classes: out, problems: problems };
+}
+
+/** "6:15", "18.30", "18:30:00" or "6:30 pm" as "18:30". Anything else is ''. */
+function time_(v) {
+  var m = /^(\d{1,2})[:.](\d\d)(?::\d\d)?\s*([ap]m)?$/i.exec(v);
+  if (!m) return '';
+  var h = Number(m[1]), half = (m[3] || '').toLowerCase();
+  if (half ? h < 1 || h > 12 : h > 23) return '';
+  if (half) h = h % 12 + (half === 'pm' ? 12 : 0);
+  return Number(m[2]) > 59 ? '' : ('0' + h).slice(-2) + ':' + m[2];
 }
 
 function readSets_(sh, tz) {
