@@ -2,6 +2,12 @@
 
 Every release says whether people need to change anything in their Google Sheet.
 
+## 1.6.0 (2026-12-31)
+
+- The Classes tab can switch between "Opening soon" and "Book now", which lists the classes you can already book. The filters apply to both.
+
+**Google Sheet:** no change needed if your script already shows classes.
+
 ## 1.5.0 (2026-12-31)
 
 - A Classes tab lists your gym's weekly timetable, with the next date of each class that is not open for booking yet, soonest first.

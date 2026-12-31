@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const STORE = 'gymlog3';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -87,7 +87,7 @@ if (!JSON.parse(localStorage.getItem(STORE) || '{"cardio":1}').cardio) { // save
   if (S.rest === 90) S.rest = 60; // the old default
   S.exercises.push(...fresh().exercises.filter(x => x.unit && !S.exercises.some(y => y.name === x.name)));
 }
-let tab = 'workout', routineEdit = null, filtering = false, restEnd = 0, restFull = 1, syncing = false, syncError = '', audio, wake, toastTimer;
+let tab = 'workout', routineEdit = null, filtering = false, bookNow = false, restEnd = 0, restFull = 1, syncing = false, syncError = '', audio, wake, toastTimer;
 
 function save() {
   try { localStorage.setItem(STORE, JSON.stringify(S)); }
@@ -253,12 +253,13 @@ const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const hm = d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 const shortDay = d => `${DAYS[(d.getDay() + 6) % 7].slice(0, 3)} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
-/** The first date of a weekly class whose booking has not opened yet. */
-function nextClass(c, now) {
-  const [h, m] = c.start.split(':');
+/** The dates of a weekly class that can be booked now, then the first one whose booking has not opened yet. */
+function classDates(c, now) {
+  const open = [], [h, m] = c.start.split(':');
   for (let day = now.getDate() + (c.day - (now.getDay() + 6) % 7 + 7) % 7; ; day += 7) {
     const at = new Date(now.getFullYear(), now.getMonth(), day, h, m), opens = new Date(at - c.ahead * 36e5);
-    if (opens > now) return { ...c, at, opens };
+    if (opens > now) return { open, next: { ...c, at, opens } };
+    if (at > now) open.push({ ...c, at, opens });
   }
 }
 const partOfDay = c => c.start < '12' ? 'Morning' : c.start < '17' ? 'Afternoon' : 'Evening';
@@ -272,22 +273,23 @@ const classFilters = () => FILTERS.map(([key, title, of, order]) => {
 const remindLink = c => 'shortcuts://run-shortcut?name=Gym%20Log%20Reminder&input=text&text=' + encodeURIComponent(JSON.stringify({
   title: `Book ${c.name}, ${shortDay(c.at)} ${hm(c.at)}`, notes: [c.instructor, c.studio].filter(Boolean).join(', '),
   when: `${c.opens.getDate()} ${MONTHS[c.opens.getMonth()]} ${c.opens.getFullYear()} ${hm(c.opens)}` }));
-function opensHeading(d, now) {
+function dayName(d, now) {
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), day = localDay(d);
-  return 'Booking opens ' + (day === localDay(now) ? 'today' : day === localDay(tomorrow) ? 'tomorrow' : shortDay(d));
+  return day === localDay(now) ? 'today' : day === localDay(tomorrow) ? 'tomorrow' : shortDay(d);
 }
 function classList() {
   const now = new Date(), filters = classFilters(), on = filters.flatMap(f => f.on);
-  const list = S.classes.filter(c => filters.every(f => !f.on.length || f.on.includes(f.of(c)))).map(c => nextClass(c, now)).sort((a, b) => a.opens - b.opens || a.at - b.at || a.name.localeCompare(b.name));
+  const list = S.classes.filter(c => filters.every(f => !f.on.length || f.on.includes(f.of(c)))).flatMap(c => { const d = classDates(c, now); return bookNow ? d.open : d.next; }).sort((a, b) => (bookNow ? 0 : a.opens - b.opens) || a.at - b.at || a.name.localeCompare(b.name));
   const count = `${list.length} class${list.length === 1 ? '' : 'es'}`; let heading = '';
-  return `<div class="row finder"><p class="grow">${on.length ? `<b>${esc(on.join(', '))}</b>` : 'All classes'}</p>${on.length ? '<button class="txt" data-a="c-clear">Clear</button>' : ''}<button data-a="c-filters" aria-expanded="${filtering}">Filters</button></div>
+  return `<div class="seg finder">${[[false, 'Opening soon'], [true, 'Book now']].map(([v, t]) => `<button data-a="c-view" data-v="${v ? 1 : ''}" aria-pressed="${bookNow === v}">${t}</button>`).join('')}</div>
+    <div class="row finder"><p class="grow">${on.length ? `<b>${esc(on.join(', '))}</b>` : 'All classes'}</p>${on.length ? '<button class="txt" data-a="c-clear">Clear</button>' : ''}<button data-a="c-filters" aria-expanded="${filtering}">Filters</button></div>
     ${filtering ? `<div class="filters">${filters.filter(f => f.options.length).map(f => `<fieldset><legend>${f.title}</legend><div class="chips">${f.options.map(o =>
       `<button data-a="c-filter" data-k="${f.key}" data-v="${esc(o)}" aria-pressed="${f.on.includes(o)}">${esc(o)}</button>`).join('')}</div></fieldset>`).join('')}
       <button class="pri wide" data-a="c-filters">Show ${count}</button></div>` : ''}
-    ${list.length ? '' : '<p class="mute">No classes match these filters.</p>'}
-    ${list.map(c => { const h = opensHeading(c.opens, now), first = h !== heading; heading = h;
-      return `${first ? `<h2 class="opens">${h}</h2>` : ''}<div class="class"><div><b>${esc(c.name)}</b>${shortDay(c.at)}, ${hm(c.at)}${c.end ? ` to ${esc(c.end)}` : ''}<br><span class="mute">${c.instructor ? esc(c.instructor) + '. ' : ''}Opens at ${hm(c.opens)}.</span></div>
-        <a class="link" href="${esc(remindLink(c))}" aria-label="Remind me to book ${esc(c.name)}, ${shortDay(c.at)} ${hm(c.at)}">Remind me</a></div>`; }).join('')}`;
+    ${list.length ? '' : `<p class="mute">${on.length ? 'No classes match these filters.' : 'Nothing is open for booking right now.'}</p>`}
+    ${list.map(c => { const h = bookNow ? dayName(c.at, now) : 'Booking opens ' + dayName(c.opens, now), first = h !== heading; heading = h;
+      return `${first ? `<h2 class="opens">${h}</h2>` : ''}<div class="class"><div><b>${esc(c.name)}</b>${shortDay(c.at)}, ${hm(c.at)}${c.end ? ` to ${esc(c.end)}` : ''}<br><span class="mute">${bookNow ? esc(c.instructor) : `${c.instructor ? esc(c.instructor) + '. ' : ''}Opens at ${hm(c.opens)}.`}</span></div>
+        ${bookNow ? '' : `<a class="link" href="${esc(remindLink(c))}" aria-label="Remind me to book ${esc(c.name)}, ${shortDay(c.at)} ${hm(c.at)}">Remind me</a>`}</div>`; }).join('')}`;
 }
 // Moves a class on to its next week when its booking opens while the list is on screen.
 let classesShown = '';
@@ -443,6 +445,7 @@ const beats = {
 const toTop = () => scrollTo(0, 0);
 const act = {
   tab(d) { tab = d.t; filtering = false; toTop(); },
+  'c-view'(d) { bookNow = !!d.v; },
   'c-filters'() { filtering = !filtering; toTop(); },
   'c-filter'(d) { const on = S.classFilter[d.k] || []; S.classFilter[d.k] = on.includes(d.v) ? on.filter(v => v !== d.v) : on.concat(d.v); },
   'c-clear'() { S.classFilter = {}; },
