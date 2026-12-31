@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 const STORE = 'gymlog3';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -269,10 +269,11 @@ const classFilters = () => FILTERS.map(([key, title, of, order]) => {
   const found = new Set(S.classes.map(of).filter(Boolean)), options = order ? order.filter(o => found.has(o)) : [...found].sort((a, b) => a.localeCompare(b));
   return { key, title, of, options, on: options.filter(o => S.classFilter[key]?.includes(o)) };
 });
-/** Opens the "Gym Log Reminder" shortcut with the reminder filled in. */
-const remindLink = c => 'shortcuts://run-shortcut?name=Gym%20Log%20Reminder&input=text&text=' + encodeURIComponent(JSON.stringify({
+/** What the "Gym Log Reminder" shortcut reads. */
+const reminder = c => JSON.stringify({
   title: `Book ${c.name}, ${shortDay(c.at)} ${hm(c.at)}`, notes: [c.instructor, c.studio].filter(Boolean).join(', '),
-  when: `${c.opens.getDate()} ${MONTHS[c.opens.getMonth()]} ${c.opens.getFullYear()} ${hm(c.opens)}` }));
+  when: `${c.opens.getDate()} ${MONTHS[c.opens.getMonth()]} ${c.opens.getFullYear()} ${hm(c.opens)}` });
+const shortcutLink = text => 'shortcuts://run-shortcut?name=Gym%20Log%20Reminder&input=text&text=' + encodeURIComponent(text);
 function dayName(d, now) {
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), day = localDay(d);
   return day === localDay(now) ? 'today' : day === localDay(tomorrow) ? 'tomorrow' : shortDay(d);
@@ -289,7 +290,7 @@ function classList() {
     ${list.length ? '' : `<p class="mute">${on.length ? 'No classes match these filters.' : 'Nothing is open for booking right now.'}</p>`}
     ${list.map(c => { const h = bookNow ? dayName(c.at, now) : 'Booking opens ' + dayName(c.opens, now), first = h !== heading; heading = h;
       return `${first ? `<h2 class="opens">${h}</h2>` : ''}<div class="class"><div><b>${esc(c.name)}</b>${shortDay(c.at)}, ${hm(c.at)}${c.end ? ` to ${esc(c.end)}` : ''}<br><span class="mute">${bookNow ? esc(c.instructor) : `${c.instructor ? esc(c.instructor) + '. ' : ''}Opens at ${hm(c.opens)}.`}</span></div>
-        ${bookNow ? '' : `<a class="link" href="${esc(remindLink(c))}" aria-label="Remind me to book ${esc(c.name)}, ${shortDay(c.at)} ${hm(c.at)}">Remind me</a>`}</div>`; }).join('')}`;
+        ${bookNow ? '' : `<button data-a="remind" data-text="${esc(reminder(c))}" aria-label="Remind me to book ${esc(c.name)}, ${shortDay(c.at)} ${hm(c.at)}">Remind me</button>`}</div>`; }).join('')}`;
 }
 // Moves a class on to its next week when its booking opens while the list is on screen.
 let classesShown = '';
@@ -445,6 +446,13 @@ const beats = {
 const toTop = () => scrollTo(0, 0);
 const act = {
   tab(d) { tab = d.t; filtering = false; toTop(); },
+  remind(d) {
+    // From the share menu the shortcut runs on top of this app. Its own link would switch to Shortcuts, with no way back.
+    const direct = () => { location.href = shortcutLink(d.text); };
+    if (!navigator.share) direct();
+    else navigator.share({ text: d.text }).catch(e => { if (!['AbortError', 'InvalidStateError'].includes(e.name)) direct(); }); // closed, or already open
+    return false;
+  },
   'c-view'(d) { bookNow = !!d.v; },
   'c-filters'() { filtering = !filtering; toTop(); },
   'c-filter'(d) { const on = S.classFilter[d.k] || []; S.classFilter[d.k] = on.includes(d.v) ? on.filter(v => v !== d.v) : on.concat(d.v); },

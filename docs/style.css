@@ -122,6 +122,6 @@ button.body:active{background:none;color:inherit}
 .finder{margin-top:14px}div.err{margin-top:14px}
 h2.opens{margin-top:30px;padding-bottom:8px;border-bottom:2px solid var(--ink)}
 .class{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:2px solid var(--line)}.class>div{flex:1;min-width:0}
-.class b{display:block;font:700 26px/1 var(--caps);margin-bottom:4px}.class .link{flex:none;margin:0;padding:0 12px}
+.class b{display:block;font:700 26px/1 var(--caps);margin-bottom:4px}.class button{flex:none;padding:8px 12px}
 .filters{padding-bottom:22px;border-bottom:4px solid var(--ink)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{font-size:18px;text-transform:none}.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}

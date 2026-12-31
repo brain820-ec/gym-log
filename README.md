@@ -38,7 +38,8 @@ For gyms that open booking a set time before each class.
    4. **Get Dictionary Value** for `when` from the same Dictionary, then **Get Dates from Input**, then **Set Variable** `When`.
    5. **Show Alert** with `Title` and `When`, keeping the Cancel button.
    6. **Add New Reminder** named `Title`, with an alert at `When` and `Notes` as its notes.
-3. In the app's **Classes** tab, tap **Remind me** beside a class. Each class shows its next date that is not open for booking yet. **Book now** lists the ones you can already book; the app cannot tell whether they are full.
+3. In the shortcut's settings (ⓘ), turn on **Show in Share Sheet** and make sure it accepts **Text**. To keep it at the top of the share menu, choose **Edit Actions** there and add it to Favourites.
+4. In the app's **Classes** tab, tap **Remind me** beside a class, then choose **Gym Log Reminder**. Each class shows its next date that is not open for booking yet. **Book now** lists the ones you can already book; the app cannot tell whether they are full.
 
 The app only reads the timetable. Change it in the sheet, then sync. Delete reminders you no longer want in Apple Reminders.
 

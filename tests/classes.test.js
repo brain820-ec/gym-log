@@ -27,13 +27,15 @@ test('classes: next bookable week, filters and reminders', async () => {
     // Each once. Already bookable ones (including the one opening this very minute) show the week after.
     assert.deepEqual(await list(), ['Booking opens today', 'SPIN Sat 2 Jan, 15:01', 'Booking opens Sat 2 Jan', 'CIRCUITS Mon 4 Jan, 19:00 to 19:45', 'Booking opens Tue 5 Jan', 'SPIN Thu 7 Jan, 18:30 to 19:00',
       'Booking opens Thu 7 Jan', 'SPIN Sun 10 Jan, 08:00 to 08:30', 'YOGA (Flow) Sat 9 Jan, 09:00 to 10:00', 'YOGA Sat 9 Jan, 15:00 to 16:00']);
-    const sent = async i => { const u = new URL(await p.locator('.class a').nth(i).getAttribute('href')); assert.equal(u.href.split('&')[0], 'shortcuts://run-shortcut?name=Gym%20Log%20Reminder'); return JSON.parse(u.searchParams.get('text')); };
+    const sent = async i => { await p.evaluate(() => { navigator.share = d => { window.shared = d; return Promise.reject(new DOMException('', 'AbortError')); }; });
+      await p.locator('.class [data-a=remind]').nth(i).click(); const d = await p.evaluate(() => shared); assert.deepEqual(Object.keys(d), ['text']);
+      assert.equal(new URL(await p.evaluate(t => shortcutLink(t), d.text)).searchParams.get('text'), d.text); return JSON.parse(d.text); };
     assert.deepEqual(await sent(1), { title: 'Book CIRCUITS, Mon 4 Jan 19:00', notes: 'Ann Lee, Studio 1', when: '2 January 2027 19:00' });
     assert.deepEqual(await sent(3), { title: 'Book SPIN, Sun 10 Jan 08:00', notes: 'Bo Day, Studio 2', when: '7 January 2027 08:00' });     // 72 hours
     // Book now: only what is open and has not started, by class time, with nothing to be reminded of.
     const view = t => p.locator('.seg').getByText(t, { exact: true }).click();
     await view('Book now'); assert.deepEqual(await list(), ['today', 'SPIN Thu 31 Dec, 18:30 to 19:00', 'Sat 2 Jan', 'YOGA (Flow) Sat 2 Jan, 09:00 to 10:00', 'YOGA Sat 2 Jan, 15:00 to 16:00', 'Sun 3 Jan', 'SPIN Sun 3 Jan, 08:00 to 08:30']);
-    assert.equal(await p.locator('.class a').count(), 0); await shot(p, 'book-now');
+    assert.equal(await p.locator('.class [data-a=remind]').count(), 0); await shot(p, 'book-now');
     await p.clock.setFixedTime(new Date(2026, 11, 31, 18, 30)); await p.evaluate(() => render()); assert.equal((await list())[0], 'Sat 2 Jan');   // started, so gone
     await p.evaluate(() => { S.classes = S.classes.filter(c => c.day === 0); render(); }); await p.getByText('Nothing is open for booking').waitFor();
     await p.clock.setFixedTime(NOW); await p.evaluate(() => sync()); await view('Opening soon'); assert.equal((await list()).length, 10);
