@@ -15,9 +15,10 @@ test('a muscle in the sheet sets the main one and the rest still help', () => {
   const list = (n, g) => worked(n, g).join();
   assert.equal(list('Goblet Squat'), 'Quads,Glutes,Adductors,Lower back'); assert.equal(list('Goblet Squat', 'Glutes'), 'Glutes,Quads,Adductors,Lower back');
   assert.equal(list('Lat Pulldown', ' upper back '), 'Upper back,Lats,Biceps'); assert.equal(list('Thing', 'Glutes'), 'Glutes');
-  // the groups every sheet starts with leave the built-in choices alone
+  assert.equal(list('Face Pull', 'Shoulders'), 'Shoulders,Upper back,Traps');
+  // the groups every sheet starts with leave the other built-in choices alone
   const seeds = /var SEED_EX = (\[[\s\S]*?\n\])/.exec(fs.readFileSync(path.join(__dirname, '../google-sheet/Code.gs'), 'utf8'))[1];
-  for (const [n, g] of vm.runInNewContext(seeds)) assert.equal(list(n, g), list(n), n);
+  for (const [n, g] of vm.runInNewContext(seeds)) if (n !== 'Face Pull') assert.equal(list(n, g), list(n), n);
   assert.deepEqual(['Deadlift', 'Rowing Machine', 'Face Pull'].map(n => first(n)), ['Glutes', 'Quads', 'Upper back']);
 });
 test('warm-ups and unticked sets do not count', () => {

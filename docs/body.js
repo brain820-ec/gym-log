@@ -41,13 +41,11 @@ const guesses = [
   [/plank|crunch|sit.?up|\babs?\b|core|(leg|knee) raise|twist|hollow/, 'Plank'], [/bike|cycl|spin/, 'Exercise Bike'], [/\brun|treadmill|jog|sprint|walk|stair|elliptical|cross.?trainer/, 'Treadmill Run'], [/carry/, 'Farmers Carry']
 ];
 const guess = name => { const g = guesses.find(([re]) => re.test(name.toLowerCase())); return !g ? [] : Array.isArray(g[1]) ? g[1] : known[g[1]]; };
-// Every sheet starts with "Shoulders" beside Face Pull, so there it is the broad group and not someone's correction.
-const starting = { 'Face Pull': 'shoulders' };
 /** The main muscle, then the ones that help. A muscle named in the sheet's "Muscle group" column becomes the main one and
     the rest still help. A broad group ("Legs") is only used when the name says nothing better. */
 function worked(name, group = '') {
   const typed = group.trim().toLowerCase(), same = list => list.find(m => m.toLowerCase() === typed), base = known[name] || guess(name);
-  const main = starting[name] === typed ? undefined : same(muscles), area = same(Object.keys(areas));
+  const main = same(muscles), area = same(Object.keys(areas));
   if (main) return [main, ...base.filter(m => m !== main)];
   if (!known[name] && area && !areas[area].includes(base[0])) return areas[area].slice(0, 3);
   return base;

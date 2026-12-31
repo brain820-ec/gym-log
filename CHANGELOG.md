@@ -2,6 +2,12 @@
 
 Every release says whether people need to change anything in their Google Sheet.
 
+## 1.4.1 (2026-12-31)
+
+- Face Pull follows the sheet's Muscle group column like every other exercise.
+
+**Google Sheet:** no script change needed. Type "Upper back" beside Face Pull in the Exercises tab; while it says "Shoulders", Face Pull counts mainly towards shoulders.
+
 ## 1.4.0 (2026-12-30)
 
 - Deadlift now counts mainly towards glutes, Rowing Machine towards quads, and Face Pull towards upper back.

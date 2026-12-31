@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 const STORE = 'gymlog3';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -62,7 +62,7 @@ const kindSelect = (kind, attrs) => `<select ${attrs}>${Object.keys(KINDS).map(k
 const oneRep = s => !(+s.r >= 1) ? 0 : +s.r === 1 ? +s.w : +s.w * (1 + s.r / 30);
 
 const groups = {
-  Chest: ['Bench Press', 'Incline Dumbbell Press', 'Cable Fly'], Shoulders: ['Overhead Press', 'Lateral Raise', 'Face Pull'],
+  Chest: ['Bench Press', 'Incline Dumbbell Press', 'Cable Fly'], Shoulders: ['Overhead Press', 'Lateral Raise'], 'Upper back': ['Face Pull'],
   Back: ['Pull Up', 'Lat Pulldown', 'Barbell Row', 'Seated Cable Row', 'Deadlift'],
   Legs: ['Squat', 'Leg Press', 'Romanian Deadlift', 'Leg Curl', 'Leg Extension', 'Hip Thrust', 'Calf Raise'],
   Arms: ['Bicep Curl', 'Tricep Pushdown'], Core: ['Plank', 'Cable Crunch'],
