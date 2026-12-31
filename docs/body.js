@@ -110,5 +110,6 @@ function beat(svg) {
   })().catch(e => { if (e !== false) throw e; });
   return { over, stop() { live = false; end(); } };
 }
-self.Body = { muscles, worked, score, ranked, maps, bars, untouched, beat };
+const areaOf = m => Object.keys(areas).find(a => areas[a].some(x => x.toLowerCase() === String(m).toLowerCase())) || '';
+self.Body = { muscles, areaOf, worked, score, ranked, maps, bars, untouched, beat };
 })();

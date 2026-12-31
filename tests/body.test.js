@@ -16,9 +16,10 @@ test('a muscle in the sheet sets the main one and the rest still help', () => {
   assert.equal(list('Goblet Squat'), 'Quads,Glutes,Adductors,Lower back'); assert.equal(list('Goblet Squat', 'Glutes'), 'Glutes,Quads,Adductors,Lower back');
   assert.equal(list('Lat Pulldown', ' upper back '), 'Upper back,Lats,Biceps'); assert.equal(list('Thing', 'Glutes'), 'Glutes');
   assert.equal(list('Face Pull', 'Shoulders'), 'Shoulders,Upper back,Traps');
-  // the groups every sheet starts with leave the other built-in choices alone
-  const seeds = /var SEED_EX = (\[[\s\S]*?\n\])/.exec(fs.readFileSync(path.join(__dirname, '../google-sheet/Code.gs'), 'utf8'))[1];
-  for (const [n, g] of vm.runInNewContext(seeds)) if (n !== 'Face Pull') assert.equal(list(n, g), list(n), n);
+  // broad groups from sheets set up before 1.4.2 leave the built-in choices alone, and new sheets start with those same choices
+  for (const [n, g] of [['Deadlift', 'Back'], ['Squat', 'Legs'], ['Plank', 'Core'], ['Treadmill Run', 'Cardio'], ['Farmers Carry', 'Full body']]) assert.equal(list(n, g), list(n), n);
+  const seeds = vm.runInNewContext(/var SEED_EX = (\[[\s\S]*?\n\])/.exec(fs.readFileSync(path.join(__dirname, '../google-sheet/Code.gs'), 'utf8'))[1]);
+  assert.equal(seeds.length, 26); for (const [n, g] of seeds) { assert.equal(g, first(n), n); assert.equal(list(n, g), list(n), n); }
   assert.deepEqual(['Deadlift', 'Rowing Machine', 'Face Pull'].map(n => first(n)), ['Glutes', 'Quads', 'Upper back']);
 });
 test('warm-ups and unticked sets do not count', () => {

@@ -2,6 +2,14 @@
 
 Every release says whether people need to change anything in their Google Sheet.
 
+## 1.4.2 (2026-12-31)
+
+- New sheets start with a specific muscle beside every exercise instead of a broad group.
+- Searching for an area such as "legs" or "back" still finds its exercises when the sheet names specific muscles.
+- Searching for "pull up" no longer lists Face Pull ("Face **Pull Up**per back").
+
+**Google Sheet:** no change needed for sheets already set up. New sheets should use the latest `Code.gs`.
+
 ## 1.4.1 (2026-12-31)
 
 - Face Pull follows the sheet's Muscle group column like every other exercise.

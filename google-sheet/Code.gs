@@ -18,13 +18,13 @@ var RT_HEAD = ['Routine', 'Exercise', 'Sets', 'Target reps', 'Target time (secon
 
 var SEED_EX = [
   ['Bench Press', 'Chest'], ['Incline Dumbbell Press', 'Chest'], ['Cable Fly', 'Chest'],
-  ['Overhead Press', 'Shoulders'], ['Lateral Raise', 'Shoulders'], ['Face Pull', 'Shoulders'],
-  ['Pull Up', 'Back', 'Reps only'], ['Lat Pulldown', 'Back'], ['Barbell Row', 'Back'], ['Seated Cable Row', 'Back'],
-  ['Deadlift', 'Back'], ['Squat', 'Legs'], ['Leg Press', 'Legs'], ['Romanian Deadlift', 'Legs'],
-  ['Leg Curl', 'Legs'], ['Leg Extension', 'Legs'], ['Hip Thrust', 'Legs'], ['Calf Raise', 'Legs'],
-  ['Bicep Curl', 'Arms'], ['Tricep Pushdown', 'Arms'], ['Plank', 'Core', 'Time only'], ['Cable Crunch', 'Core'],
-  ['Treadmill Run', 'Cardio', 'Distance and time', 'km'], ['Exercise Bike', 'Cardio', 'Distance and time', 'km'],
-  ['Rowing Machine', 'Cardio', 'Distance and time', 'm'], ['Farmers Carry', 'Full body', 'Weight and distance', 'm']
+  ['Overhead Press', 'Shoulders'], ['Lateral Raise', 'Shoulders'], ['Face Pull', 'Upper back'],
+  ['Pull Up', 'Lats', 'Reps only'], ['Lat Pulldown', 'Lats'], ['Barbell Row', 'Upper back'], ['Seated Cable Row', 'Upper back'],
+  ['Deadlift', 'Glutes'], ['Squat', 'Quads'], ['Leg Press', 'Quads'], ['Romanian Deadlift', 'Hamstrings'],
+  ['Leg Curl', 'Hamstrings'], ['Leg Extension', 'Quads'], ['Hip Thrust', 'Glutes'], ['Calf Raise', 'Calves'],
+  ['Bicep Curl', 'Biceps'], ['Tricep Pushdown', 'Triceps'], ['Plank', 'Abs', 'Time only'], ['Cable Crunch', 'Abs'],
+  ['Treadmill Run', 'Quads', 'Distance and time', 'km'], ['Exercise Bike', 'Quads', 'Distance and time', 'km'],
+  ['Rowing Machine', 'Quads', 'Distance and time', 'm'], ['Farmers Carry', 'Forearms', 'Weight and distance', 'm']
 ].map(function (r) { return [r[0], r[1], r[2] || 'Weight and reps', r[3] || '']; });
 var SEED_RT = [
   ['Push', 'Bench Press', 3, 8], ['Push', 'Overhead Press', 3, 8], ['Push', 'Lateral Raise', 3, 12], ['Push', 'Tricep Pushdown', 3, 12],

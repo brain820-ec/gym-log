@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.4.1';
+const VERSION = '1.4.2';
 const STORE = 'gymlog3';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -358,7 +358,7 @@ function openPicker() {
   drawPicker(); $('#picker').showModal();
 }
 function drawPicker() {
-  const q = $('#find').value.trim(), hit = S.exercises.filter(x => (x.name + ' ' + x.group).toLowerCase().includes(q.toLowerCase()));
+  const q = $('#find').value.trim(), hit = S.exercises.filter(x => [x.name, x.group, self.Body ? Body.areaOf(x.group) : ''].some(t => t.toLowerCase().includes(q.toLowerCase())));
   const exact = S.exercises.some(x => x.name.toLowerCase() === q.toLowerCase());
   $('#picker .list').innerHTML = (q && !exact ? `<fieldset><legend>Add “${esc(q)}”. What does it track?</legend>${self.Body ? `<label class="kind">Main muscle <select id="muscle">${Body.worked(q).length ? '' : '<option value="">Not sure</option>'}${Body.muscles.map(m => `<option ${m === (pickedMuscle ?? Body.worked(q)[0]) ? 'selected' : ''}>${m}</option>`).join('')}</select></label><p class="mute" id="helps"></p>` : ''}${Object.keys(KINDS).map(k => `<button data-a="p-new" data-kind="${k}">${k}</button>`).join('')}</fieldset>` : '') +
     hit.map(x => `<button data-a="p-add" data-n="${esc(x.name)}">${esc(x.name)} <span class="mute">${esc([x.group, x.kind].filter(Boolean).join(' · '))}</span></button>`).join('');
